@@ -1,0 +1,79 @@
+name: Windows x64 build
+
+on:
+  workflow_dispatch:
+  push:
+    branches:
+      - main
+    paths:
+      - "**/*.rs"
+      - "**/Cargo.toml"
+      - "Cargo.lock"
+      - "rust-toolchain.toml"
+      - ".github/workflows/windows-build.yml"
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    runs-on: windows-latest
+    timeout-minutes: 60
+    steps:
+      - name: Checkout source
+        uses: actions/checkout@v4
+
+      - name: Install pinned Rust toolchain
+        uses: dtolnay/rust-toolchain@1.98.1
+        with:
+          targets: x86_64-pc-windows-msvc
+
+      - name: Build release binaries
+        run: cargo build --workspace --locked --release
+
+      - name: Run workspace tests
+        run: cargo test --workspace --locked --release
+
+      - name: Verify launcher
+        shell: pwsh
+        run: |
+          $launcher = Join-Path $PWD "target\release\VIctoryUnified.exe"
+          if (-not (Test-Path $launcher)) {
+            throw "Expected launcher executable was not produced: $launcher"
+          }
+          $proc = Start-Process -FilePath $launcher -ArgumentList "--verify" -Wait -PassThru
+          if ($proc.ExitCode -ne 0) {
+            throw "Launcher verification returned exit code $($proc.ExitCode)"
+          }
+
+      - name: Package portable build
+        shell: pwsh
+        run: |
+          $out = Join-Path $PWD "portable-build"
+          New-Item -ItemType Directory -Force -Path $out | Out-Null
+          Copy-Item "target\release\VIctoryUnified.exe" $out
+          Copy-Item "target\release\victory.exe" $out
+          Copy-Item "START.bat" $out
+          if (Test-Path "tools") { Copy-Item "tools" (Join-Path $out "tools") -Recurse }
+          if (Test-Path "CHECK-REBAR.bat") { Copy-Item "CHECK-REBAR.bat" $out }
+          Copy-Item "README.md" $out
+          Copy-Item "BUILD.md" $out
+          Compress-Archive -Path (Join-Path $out "*") -DestinationPath "VIctoryUnified-Windows-x64.zip" -Force
+
+      - name: Upload portable ZIP
+        uses: actions/upload-artifact@v4
+        with:
+          name: VIctoryUnified-Windows-x64
+          path: VIctoryUnified-Windows-x64.zip
+          if-no-files-found: error
+          retention-days: 14
+
+      - name: Upload binaries separately
+        uses: actions/upload-artifact@v4
+        with:
+          name: VIctoryUnified-executables
+          path: |
+            target/release/VIctoryUnified.exe
+            target/release/victory.exe
+          if-no-files-found: error
+          retention-days: 14
