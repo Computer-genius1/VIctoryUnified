@@ -7,11 +7,9 @@ use std::path::{Path, PathBuf};
 use std::process::{Command, Stdio};
 use std::sync::mpsc::Sender;
 
-use crate::settings::{Agility, FrameGen, Scale, Settings, Upscaler};
+use crate::settings::{FrameGen, Settings, Upscaler};
 
-/// A separate console for the native game runtime.
-const CREATE_NEW_CONSOLE: u32 = 0x0000_0010;
-/// No window for helper processes whose output the launcher shows itself.
+/// No window for the game and helper processes: the launcher shows their output itself.
 const CREATE_NO_WINDOW: u32 = 0x0800_0000;
 
 /// What the background work tells the window.
@@ -29,61 +27,21 @@ pub fn is_game_dir(dir: &str) -> bool {
             .is_file()
 }
 
-/// The environment the game is started with, for these settings (OptiScaler's own variables come
-/// from [`optiscaler`]).
+/// The game's variables for these settings: exactly the configuration (each name
+/// once, the value that counts), then the game folder. Nothing hidden is added: the
+/// paths and the F1 switch are set in [`runtime`].
 pub fn environment(s: &Settings) -> Vec<(String, String)> {
-    let mut env: Vec<(String, String)> = Vec::new();
-    let mut set = |k: &str, v: &str| env.push((k.to_string(), v.to_string()));
-    set("VICTORY_GAME_DIR", s.game_dir.trim());
-    if s.scale == Scale::TwoThirds {
-        set("VICTORY_QUALITY", "1");
-    }
-    if !s.menus_60 {
-        set("VICTORY_FRAME_INTERVAL_MS", "33.333");
-    }
-    if s.sync_in_place {
-        set("VICTORY_SYNC_IN_PLACE", "1");
-    }
-    if s.sync_fine {
-        set("VICTORY_SYNC_FINE", "1");
-    }
-    set(
-        "VICTORY_THIN_THREADS",
-        &s.draw_threads.clamp(1, 32).to_string(),
-    );
-    if s.landing_threads > 0 {
-        set(
-            "VICTORY_LAND_THREADS",
-            &s.landing_threads.clamp(1, 16).to_string(),
-        );
-    }
-    match s.agility {
-        Agility::Auto => {}
-        Agility::On => set("VICTORY_AGILITY", "1"),
-        Agility::Off => set("VICTORY_AGILITY", "0"),
-    }
-    if s.raytracing {
-        // As START-RAYTRACING.bat: the ray-traced shadows need the title's own render scale.
-        set("VICTORY_BVH_BUILDER", "1");
-        set("VICTORY_BVH_SIZES_WAIT", "1");
-        set("VICTORY_NO_WATCHDOG", "1");
-        set("VICTORY_QUALITY", "1");
-    }
-    for (k, v) in s.extra() {
-        if ["VICTORY_AUTO_INPUT", "VICTORY_KEYS"].iter().any(|name| k.eq_ignore_ascii_case(name)) {
-            continue;
-        }
-        env.push((k, v));
-    }
+    let mut env = crate::config::effective(&s.config);
+    env.push(("VICTORY_GAME_DIR".into(), s.game_dir.trim().into()));
     env
 }
 
 /// Whether OptiScaler is needed (DLSS through it, or its frame generation). Not with DLSS
-/// Frame Generation through Streamline: OptiScaler stands in for the system's DXGI, which
-/// Streamline's proxies must not meet (FSR upscales then).
+/// Frame Generation or native DLSS through Streamline: OptiScaler stands in for the system's
+/// DXGI, which Streamline's proxies must not meet.
 pub fn needs_optiscaler(s: &Settings) -> bool {
-    s.framegen != FrameGen::DlssStreamline && s.upscaler != Upscaler::DlssNative
-        && (s.upscaler == Upscaler::DlssOptiScaler || s.framegen == FrameGen::OptiScaler)
+    s.framegen() != FrameGen::Dlss && s.upscaler() != Upscaler::DlssNative
+        && (s.upscaler() == Upscaler::DlssOptiScaler || s.framegen() == FrameGen::OptiScaler)
 }
 
 /// Sets Streamline up (`tools\setup-streamline.ps1`: downloaded and checked on first use);
@@ -144,7 +102,7 @@ fn optiscaler(root: &Path, s: &Settings, out: &Sender<Event>) -> Option<Vec<(Str
         ));
         return None;
     }
-    let upscaler = if s.upscaler == Upscaler::DlssOptiScaler {
+    let upscaler = if s.upscaler() == Upscaler::DlssOptiScaler {
         "dlss"
     } else {
         "fsr31"
@@ -160,7 +118,7 @@ fn optiscaler(root: &Path, s: &Settings, out: &Sender<Event>) -> Option<Vec<(Str
     .to_vec();
     args.push(script.display().to_string());
     args.extend(["-Upscaler".into(), upscaler.into()]);
-    if s.framegen == FrameGen::OptiScaler && s.framegen_at_start {
+    if s.framegen() == FrameGen::OptiScaler && s.framegen_at_start {
         args.push("-FrameGen".into());
     }
     let _ = out.send(Event::Line(format!(
@@ -297,38 +255,11 @@ fn smooth_motion(root: &Path, on: bool, out: &Sender<Event>) -> bool {
     ok
 }
 
-const DEFAULTS: &[(&str, &str)] = &[
-    ("VICTORY_AMBIENT_AIR", "1.5"),
-    ("VICTORY_TEXTURE_NO_WAIT", "1"),
-    ("VICTORY_RELAY", "2"),
-    ("VICTORY_WIDE_BACK", "1"),
-    ("VICTORY_CARD_REHASH_RUNS", "1"),
-    ("VICTORY_JOIN_COPIES", "1"),
-    ("VICTORY_INDIRECT_WINDOW", "1"),
-    ("VICTORY_RELAY_COPY", "1"),
-    ("VICTORY_CARD_STEPS", "2"),
-    ("VICTORY_INDIRECT_BATCH", "2"),
-    ("VICTORY_MAP_THREADS", "1"),
-    ("VICTORY_CARD_AWAKE", "1"),
-    ("VICTORY_SHOW_AFTER", "1"),
-    ("VICTORY_AMBIENT", "0.8"),
-    ("VICTORY_THIN", "1"),
-    ("VICTORY_JOIN_PARTS", "8"),
-    ("VICTORY_UPLOAD_AHEAD", "1"),
-    ("VICTORY_LEVELS_ON_DEMAND", "0"),
-    ("VICTORY_CARD_BUFFERS_MIN_KB", "64"),
-];
-
-const FIXES: &[(&str, &str)] = &[
-    ("VICTORY_F16_NEAREST", "1"),
-    ("VICTORY_WAVE64_PAIRED", "1"),
-    ("VICTORY_CARD_BUFFERS_MB", "1536"),
-    ("VICTORY_WINDOWS_BAR_MB", "1024"),
-    ("VICTORY_E5_TARGETS", "r11g11b10"),
-    ("VICTORY_TEXBACK_ASYNC", "0"),
-    ("VICTORY_LOG", "warn"),
-];
-
+/// The game's command: the configuration exactly ([`environment`]), the launcher's
+/// folders, and the tools' own variables (`overrides`: OptiScaler's DLL). Nothing
+/// else reaches the game: `VICTORY_*` variables of the launcher's own environment are
+/// removed, no hidden launch defaults are passed, and the game does not read the old
+/// F1 menu's file (`VICTORY_SETTINGS_MENU=0`), so what the page shows is what runs.
 fn runtime(
     root: &Path,
     settings: &Settings,
@@ -336,37 +267,32 @@ fn runtime(
     overrides: &[(String, String)],
 ) -> Command {
     let mut cmd = Command::new(runtime);
-    let extra = settings.extra();
-    let bare = std::env::var_os("VICTORY_BARE").is_some_and(|value| !value.is_empty()) || extra
-        .iter()
-        .any(|(key, value)| key.eq_ignore_ascii_case("VICTORY_BARE") && !value.is_empty());
-    let defaults = if bare { &[][..] } else { DEFAULTS };
-    let defaults = defaults.iter().chain(FIXES).chain(&[("VICTORY_FRAME_INTERVAL_MS", "16.667")])
-        .map(|(name, value)| format!("{name}={value}"))
-        .collect::<Vec<_>>().join("\n");
-    cmd.current_dir(root)
-        .env("VICTORY_LAUNCH_DEFAULTS", defaults)
-        .env(
-            "VICTORY_FSR_DLL",
-            std::env::var_os("VICTORY_FSR_DLL")
-                .map(PathBuf::from)
-                .unwrap_or_else(|| root.join("fsr/amd_fidelityfx_upscaler_dx12.dll")),
-        )
-        .envs(environment(settings))
-        .envs(overrides.iter().cloned())
-        .env("VICTORY_GAME_DIR", settings.game_dir.trim())
-        .env("VICTORY_CACHE_DIR", root.join("cache"))
-        .env("VICTORY_DATA_DIR", root.join("data"));
-    if !extra.iter().any(|(key, _)| key.eq_ignore_ascii_case("VICTORY_RENDER_SCALE"))
-        && settings.scale != Scale::TwoThirds && !settings.raytracing
-    {
-        cmd.env("VICTORY_RENDER_SCALE", "0.5");
+    cmd.current_dir(root);
+    for (name, _) in std::env::vars_os() {
+        if name.to_string_lossy().to_ascii_uppercase().starts_with("VICTORY_") {
+            cmd.env_remove(name);
+        }
     }
-    // The process environment represents explicit switches from an external launcher.
-    cmd.envs(std::env::vars_os().filter(|(name, _)| {
-        name.to_string_lossy().to_ascii_uppercase().starts_with("VICTORY_")
-    }));
+    let env = environment(settings);
+    // The PC FSR DLL: the configuration's, else the install's `fsr` folder's when it is
+    // there (issue #3: an empty folder made every FidelityFX call fail).
+    if !env.iter().any(|(name, _)| name == "VICTORY_FSR_DLL")
+        && settings.upscaler() != Upscaler::Off
+        && let Some(fsr) = installed_fsr_dll(root)
+    {
+        cmd.env("VICTORY_FSR_DLL", fsr);
+    }
+    cmd.envs(env)
+        .envs(overrides.iter().cloned())
+        .env("VICTORY_CACHE_DIR", root.join("cache"))
+        .env("VICTORY_DATA_DIR", root.join("data"))
+        .env("VICTORY_SETTINGS_MENU", "0");
     cmd
+}
+
+/// The install's PC FidelityFX DLL, if it has one.
+fn installed_fsr_dll(root: &Path) -> Option<PathBuf> {
+    Some(root.join("fsr").join("amd_fidelityfx_upscaler_dx12.dll")).filter(|p| p.is_file())
 }
 
 fn log_path(root: &Path, kind: &str) -> io::Result<PathBuf> {
@@ -467,10 +393,9 @@ fn windows_build() -> Option<u32> {
 }
 
 fn prepare_agility(root: &Path, settings: &Settings, exe: &Path, out: &Sender<Event>) {
-    if settings.agility == Agility::Off
-        || (settings.agility == Agility::Auto
-            && windows_build().is_some_and(|build| build >= 22000))
-    {
+    // VICTORY_AGILITY: 1 always, 0 never, not set: Windows 10 only.
+    let agility = crate::config::get(&settings.config, "VICTORY_AGILITY").map(str::trim);
+    if agility == Some("0") || (agility != Some("1") && windows_build().is_some_and(|build| build >= 22000)) {
         return;
     }
     let bin = exe.parent().unwrap_or(root);
@@ -489,7 +414,7 @@ fn prepare_agility(root: &Path, settings: &Settings, exe: &Path, out: &Sender<Ev
     .arg("-Bin")
     .arg(bin)
     .creation_flags(CREATE_NO_WINDOW);
-    if settings.agility == Agility::On {
+    if agility == Some("1") {
         cmd.env("VICTORY_AGILITY", "1");
     } else {
         cmd.env_remove("VICTORY_AGILITY");
@@ -524,6 +449,18 @@ pub fn play(root: PathBuf, settings: Settings, out: Sender<Event>) {
 }
 
 fn play_inner(root: &Path, s: &Settings, out: &Sender<Event>) -> io::Result<Option<i32>> {
+    // The configuration must be valid: the game gets exactly what it says.
+    let errors: Vec<String> = crate::config::check(&s.config)
+        .into_iter()
+        .filter(|i| i.severity == crate::config::Severity::Error)
+        .map(|i| format!("line {}: {}", i.line, i.text))
+        .collect();
+    if !errors.is_empty() {
+        return Err(io::Error::other(format!(
+            "The game configuration has errors (Game Options): {}",
+            errors.join("; ")
+        )));
+    }
     let _lock = lock_runtime(root)?;
     crate::payload::install(root)?;
     let game = Path::new(s.game_dir.trim()).join("game_scarlett_master.exe");
@@ -553,31 +490,16 @@ fn play_inner(root: &Path, s: &Settings, out: &Sender<Event>) -> io::Result<Opti
         );
         prepare_agility(root, s, &exe, out);
     }
-    let native_fg = s.framegen == FrameGen::DlssStreamline;
-    let native_dlss = s.upscaler == Upscaler::DlssNative;
+    // Native DLSS and DLSS Frame Generation come from the configuration itself
+    // (its variables reach the game as they are); Streamline is set up for them.
+    let native_fg = crate::settings::framegen_on(&s.config);
+    let native_dlss = crate::settings::dlss_on(&s.config);
     if (native_fg || native_dlss)
-        && (s.upscaler == Upscaler::DlssOptiScaler || s.framegen == FrameGen::OptiScaler)
+        && (s.upscaler() == Upscaler::DlssOptiScaler || s.framegen() == FrameGen::OptiScaler)
     {
         return Err(io::Error::other("Choose either native Streamline or OptiScaler for this launch."));
     }
     if (native_fg || native_dlss) && streamline(root, out) {
-        if native_dlss {
-            overrides.push(("VICTORY_DLSS".into(), "1".into()));
-            overrides.push(("VICTORY_DLSS_MODE".into(), s.dlss_mode.clone()));
-            overrides.push(("VICTORY_DLSS_PRESET".into(), s.dlss_model.clone()));
-        }
-        if native_fg {
-            // Ordered submission without thin lists. Explicit settings still win.
-            let extras = s.extra();
-            for (name, value) in [("VICTORY_THIN", "0"), ("VICTORY_ASYNC_SUBMIT", "1")] {
-                if !extras.iter().any(|(key, _)| key.eq_ignore_ascii_case(name)) {
-                    overrides.push((name.into(), value.into()));
-                }
-            }
-            overrides.push(("VICTORY_FRAMEGEN".into(), "1".into()));
-            let rate = if s.dlss_fg_at_start { s.dlss_fg_multiplier.clamp(2, 6) } else { 0 };
-            overrides.push(("VICTORY_FRAMEGEN_X".into(), rate.to_string()));
-        }
         let _ = out.send(Event::Line("Requested native Streamline features. The runtime log reports what the driver enabled.".into()));
     }
 
@@ -598,14 +520,18 @@ fn play_inner(root: &Path, s: &Settings, out: &Sender<Event>) -> io::Result<Opti
         .and_then(|value| value.to_str())
         .unwrap_or("series-s")
         .to_owned();
+    // No console window: the game writes its log to the file as before, and the
+    // launcher shows the file's lines in Messages as they are written. (A file,
+    // not a pipe: closing the launcher must not break the game's output.)
     cmd.arg("run")
         .arg(&game)
         .args(["--console", &console, "--execute"])
-        .creation_flags(CREATE_NEW_CONSOLE)
+        .creation_flags(CREATE_NO_WINDOW)
+        .stdin(Stdio::null())
         .stderr(file.try_clone()?)
         .stdout(file);
-    let smooth = s.framegen == FrameGen::SmoothMotion && smooth_motion(root, true, out);
-    let result = cmd.status();
+    let smooth = s.framegen() == FrameGen::SmoothMotion && smooth_motion(root, true, out);
+    let result = cmd.spawn().and_then(|mut child| follow_log(&log, &mut child, out));
     if smooth {
         smooth_motion(root, false, out);
     }
@@ -617,6 +543,67 @@ fn play_inner(root: &Path, s: &Settings, out: &Sender<Event>) -> io::Result<Opti
         )));
     }
     Ok(status.code())
+}
+
+/// Sends each line `child` writes to `log` to the window until it exits; its status.
+fn follow_log(
+    log: &Path,
+    child: &mut std::process::Child,
+    out: &Sender<Event>,
+) -> io::Result<std::process::ExitStatus> {
+    use std::io::Read;
+    let mut reader = File::open(log)?;
+    let mut pending = Vec::new();
+    let mut chunk = vec![0u8; 64 * 1024];
+    let mut drain = |reader: &mut File, pending: &mut Vec<u8>| -> io::Result<()> {
+        loop {
+            let n = reader.read(&mut chunk)?;
+            if n == 0 {
+                return Ok(());
+            }
+            pending.extend_from_slice(&chunk[..n]);
+            while let Some(end) = pending.iter().position(|&b| b == b'\n') {
+                let line: Vec<u8> = pending.drain(..=end).collect();
+                let text = plain(&String::from_utf8_lossy(&line));
+                if !text.trim().is_empty() {
+                    let _ = out.send(Event::Line(text));
+                }
+            }
+        }
+    };
+    loop {
+        drain(&mut reader, &mut pending)?;
+        if let Some(status) = child.try_wait()? {
+            drain(&mut reader, &mut pending)?;
+            let rest = plain(&String::from_utf8_lossy(&pending));
+            if !rest.trim().is_empty() {
+                let _ = out.send(Event::Line(rest));
+            }
+            return Ok(status);
+        }
+        std::thread::sleep(std::time::Duration::from_millis(200));
+    }
+}
+
+/// A log line without its terminal colour codes (`ESC [ ... letter`) and line end.
+fn plain(line: &str) -> String {
+    let mut text = String::with_capacity(line.len());
+    let mut chars = line.chars().peekable();
+    while let Some(c) = chars.next() {
+        if c == '\u{1b}' && chars.peek() == Some(&'[') {
+            chars.next();
+            for c in chars.by_ref() {
+                if c.is_ascii_alphabetic() {
+                    break;
+                }
+            }
+            continue;
+        }
+        if c != '\r' && c != '\n' {
+            text.push(c);
+        }
+    }
+    text
 }
 
 pub fn warm(root: PathBuf, s: Settings, out: Sender<Event>) {
@@ -828,57 +815,86 @@ mod tests {
     }
 
     #[test]
-    fn native_command_uses_portable_state_and_keeps_startup_manual() {
-        let s = Settings {
-            game_dir: "D:\\game".into(),
-            menus_60: false,
-            scale: Scale::TwoThirds,
-            extra_env: "VICTORY_AUTO_INPUT=Enter\nVICTORY_KEYS=0:Enter\nVICTORY_CACHE_DIR=D:\\game"
-                .into(),
-            ..Settings::default()
-        };
+    fn upscaling_off_renders_at_full_size_without_fsr() {
+        let mut s = Settings { game_dir: r"D:\game".into(), ..Settings::default() };
+        s.set_upscaler(Upscaler::Off);
         let root = Path::new("C:/isolated");
-        let exe = runner(root);
-        let cmd = runtime(root, &s, &exe, &[]);
+        let cmd = runtime(root, &s, &runner(root), &[]);
         let vars = cmd.get_envs().collect::<std::collections::HashMap<_, _>>();
         let get = |name: &str| vars.get(std::ffi::OsStr::new(name)).copied().flatten();
-        assert_eq!(cmd.get_program(), exe.as_os_str());
-        assert_eq!(
-            get("VICTORY_CACHE_DIR"),
-            Some(root.join("cache").as_os_str())
-        );
-        assert_eq!(
-            get("VICTORY_FRAME_INTERVAL_MS"),
-            Some(std::ffi::OsStr::new("33.333"))
-        );
-        assert_eq!(get("VICTORY_RENDER_SCALE"), None);
-        assert_eq!(get("VICTORY_AUTO_INPUT"), None);
-        assert_eq!(get("VICTORY_KEYS"), None);
+        assert_eq!(get("VICTORY_OWN_UPSCALER"), Some(std::ffi::OsStr::new("1")));
+        assert_eq!(get("VICTORY_RENDER_SCALE"), Some(std::ffi::OsStr::new("1.0")));
+        assert_eq!(get("VICTORY_FSR_DLL"), None);
+        s.set_upscaler(Upscaler::Fsr);
+        let cmd = runtime(root, &s, &runner(root), &[]);
+        assert!(cmd.get_envs().any(|(k, v)| k == "VICTORY_RENDER_SCALE" && v == Some(std::ffi::OsStr::new("0.5"))));
+        assert!(!cmd.get_envs().any(|(k, v)| k == "VICTORY_OWN_UPSCALER" && v.is_some()));
     }
 
     #[test]
-    fn max_performance_sets_both_sync_switches() {
-        let mut s = Settings {
-            game_dir: "D:\\game".into(),
-            ..Settings::default()
-        };
+    fn log_lines_lose_their_colour_codes() {
+        assert_eq!(
+            plain("\u{1b}[2m2026-11-28T21:46:55Z\u{1b}[0m \u{1b}[33m WARN\u{1b}[0m victory_gpu: no host texture\r\n"),
+            "2026-11-28T21:46:55Z  WARN victory_gpu: no host texture"
+        );
+        assert_eq!(plain("plain line\n"), "plain line");
+    }
+
+    #[test]
+    fn the_game_log_reaches_the_window_as_it_is_written() {
+        let dir = std::env::temp_dir().join(format!("vu-follow-{}", std::process::id()));
+        fs::create_dir_all(&dir).unwrap();
+        let log = dir.join("run.log");
+        let file = File::create(&log).unwrap();
+        let (send, receive) = std::sync::mpsc::channel();
+        let mut child = Command::new("cmd")
+            .args(["/C", "echo first& echo \u{1b}[33msecond\u{1b}[0m"])
+            .creation_flags(CREATE_NO_WINDOW)
+            .stdout(file)
+            .spawn()
+            .unwrap();
+        let status = follow_log(&log, &mut child, &send).unwrap();
+        assert!(status.success());
+        let lines: Vec<String> = receive.try_iter().filter_map(|e| match e { Event::Line(l) => Some(l), _ => None }).collect();
+        assert_eq!(lines, ["first", "second"]);
+        let _ = fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn the_game_gets_exactly_the_configuration() {
+        let mut s = Settings { game_dir: r"D:\game".into(), ..Settings::default() };
+        s.config = "VICTORY_RELAY=1\nVICTORY_THIN=0\nVICTORY_KEYS=0:Enter\nVICTORY_CACHE_DIR=D:\\game\nVICTORY_THIN=1\nMY_TOOL=on\n".into();
+        let root = Path::new("C:/isolated");
+        let exe = runner(root);
+        // SAFETY: a test of our own; nothing else here reads this variable.
+        unsafe { std::env::set_var("VICTORY_AMBIENT", "9") };
+        let cmd = runtime(root, &s, &exe, &[]);
+        unsafe { std::env::remove_var("VICTORY_AMBIENT") };
+        let vars = cmd.get_envs().collect::<std::collections::HashMap<_, _>>();
+        let get = |name: &str| vars.get(std::ffi::OsStr::new(name)).copied().flatten().map(|v| v.to_string_lossy().into_owned());
+        assert_eq!(cmd.get_program(), exe.as_os_str());
+        assert_eq!(get("VICTORY_RELAY").as_deref(), Some("1"));
+        assert_eq!(get("VICTORY_THIN").as_deref(), Some("1"));
+        assert_eq!(get("MY_TOOL").as_deref(), Some("on"));
+        assert_eq!(get("VICTORY_CACHE_DIR"), Some(root.join("cache").display().to_string()));
+        assert_eq!(get("VICTORY_SETTINGS_MENU").as_deref(), Some("0"));
+        assert_eq!(get("VICTORY_KEYS"), None);
+        assert_eq!(get("VICTORY_LAUNCH_DEFAULTS"), None);
+        // Inherited from the launcher's environment: removed, not passed.
+        assert!(vars.get(std::ffi::OsStr::new("VICTORY_AMBIENT")).is_some_and(|v| v.is_none()));
+    }
+
+    #[test]
+    fn presets_reach_the_game() {
+        let mut s = Settings { game_dir: r"D:\game".into(), ..Settings::default() };
         s.apply(Preset::MaxPerformance);
         let env = environment(&s);
         assert!(env.contains(&("VICTORY_SYNC_IN_PLACE".into(), "1".into())));
         assert!(env.contains(&("VICTORY_SYNC_FINE".into(), "1".into())));
-        assert!(env.contains(&("VICTORY_GAME_DIR".into(), "D:\\game".into())));
-        assert!(!env.iter().any(|(k, _)| k == "VICTORY_QUALITY"));
-    }
-
-    #[test]
-    fn menus_at_30_and_quality() {
-        let mut s = Settings {
-            menus_60: false,
-            ..Settings::default()
-        };
+        assert!(env.contains(&("VICTORY_GAME_DIR".into(), r"D:\game".into())));
         s.apply(Preset::Quality);
         let env = environment(&s);
-        assert!(env.contains(&("VICTORY_FRAME_INTERVAL_MS".into(), "33.333".into())));
-        assert!(env.contains(&("VICTORY_QUALITY".into(), "1".into())));
+        assert!(!env.iter().any(|(k, _)| k == "VICTORY_RENDER_SCALE" || k == "VICTORY_QUALITY"));
+        assert!(env.contains(&("VICTORY_FRAME_INTERVAL_MS".into(), "16.667".into())));
     }
 }

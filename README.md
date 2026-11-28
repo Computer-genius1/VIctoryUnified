@@ -1,8 +1,10 @@
 # VIctoryUnified Renderer Preview
 
-The updated Windows launcher starts from `VIctoryUnified.exe` with `victory.exe` beside it. It stores the preview profile, saves, logs and cache under `%LOCALAPPDATA%/VIctoryUnified/renderer-preview`. Choose your own game folder in the launcher. Select NVIDIA DLSS (native), DLSS Performance, and native 2× with startup FG enabled for the RTX 4060 trial.
+Extract the release ZIP and open `VIctoryUnified.exe` with `victory.exe` beside it. The launcher stores its settings, saves, logs and cache under `%LOCALAPPDATA%/VIctoryUnified/renderer-preview` (or the folder `VICTORY_UNIFIED_HOME` names, for a separate test install). Choose your own game folder on the Play page; your game files are only read.
 
-Press F1 for settings, F3 for performance, and F4 for the optional trainer when installed and enabled. The F1 VSync option applies immediately. Shader warming uses six workers.
+Every game setting is on the **Game Options** page: controls by category and an Environment Variables editor that stay in sync, profiles, and import/export. The in-game F1 menu is gone. In game, F3 shows performance and F4 opens the optional trainer when installed and enabled. On RTX cards, choose NVIDIA DLSS (native) as the upscaler: it needs no FSR DLL. Shader warming uses six workers.
+
+What changed in 3.0.2: [release notes](docs/release-3.0.2.md).
 
 [Build instructions](BUILD.md) · [Settings](docs/renderer-settings.md) · [Progress and validation](PROGRESS.md) · [Third-party notices](THIRD_PARTY.md)
 

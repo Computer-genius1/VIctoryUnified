@@ -21,6 +21,7 @@ licence that GPL-3.0 allows to be combined with it. Nothing of the game is inclu
 | [Yaekai/victory-scarlett-3070](https://github.com/Yaekai/victory-scarlett-3070) (after Belobug/VIctory-Belobug-AMD) | opt-in descriptor-heap sync changes (`VICTORY_SYNC_FINE`, `VICTORY_SYNC_IN_PLACE`, the `safecopy` compare) | GPL-3.0 (VIctory's) |
 | [voidopcode/vilocity](https://github.com/voidopcode/vilocity) (finding of RyanCase94, CuteBooty, KainanP) | opt-in 2 MiB sections for the title's physical pages (`VICTORY_SECTION_MB`) | GPL-3.0 (VIctory's) |
 | [trustno1-coder/VIctory-NVIDIA](https://github.com/trustno1-coder/VIctory-NVIDIA) (fxceless issue #1243, Vice-Tay) | opt-in thread ticket for console lanes in several host waves (`VICTORY_THREAD_TICKET`) | GPL-3.0 (VIctory's) |
+| [trustno1-coder/VIctory-NVIDIA](https://github.com/trustno1-coder/VIctory-NVIDIA) revision `32ecacf` (layouts from [DexNom/VIctory](https://github.com/DexNom/VIctory)) | the title's FidelityFX imports interposed so native DLSS takes its upscale dispatches, with the context made at the shipping FSR4's sizes (`crates/victory-hle/src/modules/fidelityfx_interpose.rs`) | GPL-3.0-or-later |
 | [Marvisak/VIctory](https://github.com/Marvisak/VIctory) PRs #175, #463, #969, issue #753 | loading the DirectX 12 Agility SDK at run time (`agility.rs`) | GPL-3.0 |
 | [Biskwit/VIctory-reloaded](https://github.com/Biskwit/VIctory-reloaded) | opt-in CPU placement, split submission and offline preparation | GPL-3.0-or-later |
 
