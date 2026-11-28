@@ -602,9 +602,15 @@ fn play_inner(root: &Path, s: &Settings, out: &Sender<Event>) -> io::Result<Opti
     let status = result?;
     if !status.success() {
         let _ = out.send(Event::Line(format!(
-            "Runtime exited with {status}. See {}",
+            "Runtime exited with {status}. Opening the diagnostic log: {}",
             log.display()
         )));
+        // Make the failure easy to diagnose: open the runtime log automatically rather
+        // than requiring the user to navigate to the logs folder.
+        let _ = Command::new("notepad.exe")
+            .arg(&log)
+            .creation_flags(CREATE_NO_WINDOW)
+            .spawn();
     }
     Ok(status.code())
 }
