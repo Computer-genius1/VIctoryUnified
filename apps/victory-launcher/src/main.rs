@@ -142,7 +142,7 @@ impl App {
                 .strong()
                 .color(ACCENT),
         );
-        ui.label(RichText::new("launcher").color(DIM));
+        ui.label(RichText::new(concat!("launcher ", env!("CARGO_PKG_VERSION"))).color(DIM));
         ui.add_space(18.0);
         for (page, name) in [
             (Page::Play, "Play"),

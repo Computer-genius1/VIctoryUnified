@@ -4,7 +4,7 @@ Extract the release ZIP and open `VIctoryUnified.exe` with `victory.exe` beside 
 
 Every game setting is on the **Game Options** page: controls by category and an Environment Variables editor that stay in sync, profiles, and import/export. The in-game F1 menu is gone. In game, F3 shows performance and F4 opens the optional trainer when installed and enabled. On RTX cards, choose NVIDIA DLSS (native) as the upscaler: it needs no FSR DLL. Shader warming uses six workers.
 
-What changed in 3.0.2: [release notes](docs/release-3.0.2.md).
+What changed in 4.0.0: [release notes](docs/release-4.0.0.md).
 
 [Build instructions](BUILD.md) · [Settings](docs/renderer-settings.md) · [Progress and validation](PROGRESS.md) · [Third-party notices](THIRD_PARTY.md)
 

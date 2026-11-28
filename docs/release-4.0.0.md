@@ -1,4 +1,4 @@
-# VIctoryUnified 3.0.2
+# VIctoryUnified 4.0.0
 
 ## New: Game Options replaces the F1 menu
 - **One page for every game setting.** It's grouped into categories with checkboxes, dropdowns, sliders and number boxes. Each setting says what it does, and whether it mainly affects performance, quality or stability. The advanced categories start folded.
@@ -41,7 +41,7 @@
 
 ## Verified
 - **Test setup:** RTX 4060 8 GB, Series S profile, render scale 0.5.
-- **The #3/#5 crash:** 3.0.1 crashed after 81-88 s; 3.0.2 ran 200-300 s without a crash, both with and without native DLSS.
+- **The #3/#5 crash:** 3.0.1 crashed after 81-88 s; 4.0.0 ran 200-300 s without a crash, both with and without native DLSS.
 - **Native DLSS:** 1.00 upscalings by DLSS per frame, 0 failed, with a correct picture in the intro.
 - **Automated tests:**
   - the launcher's 24 tests: bidirectional editing, bulk paste, duplicates, half-typed lines, validation, presets, old-settings conversion, exact launch environment, save export and import;

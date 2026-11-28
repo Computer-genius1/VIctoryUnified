@@ -1,6 +1,6 @@
 # Game settings
 
-The launcher's **Game Options** page holds every game setting. The in-game F1 menu is gone (3.0.2): F1 does nothing; F3 still shows and hides the stats panel and F4 opens the optional trainer.
+The launcher's **Game Options** page holds every game setting. The in-game F1 menu is gone (4.0.0): F1 does nothing; F3 still shows and hides the stats panel and F4 opens the optional trainer.
 
 ## How it works
 

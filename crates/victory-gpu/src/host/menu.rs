@@ -235,7 +235,7 @@ fn get(var: &str) -> String {
 }
 
 /// Whether the F1 settings menu is there: no longer. The launcher's Game Options
-/// page has every setting it had (VIctoryUnified 3.0.2); F1 does nothing and the box
+/// page has every setting it had (VIctoryUnified 4.0.0); F1 does nothing and the box
 /// is never drawn. What lives beside it here stays: the FPS line, VSync, the
 /// first-start warm-up.
 fn menu_enabled() -> bool {
