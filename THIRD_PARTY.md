@@ -37,14 +37,19 @@ Each ported change names its source in a comment and in [PROGRESS.md](PROGRESS.m
   is used with the v1.1 write-site helpers in `crates/victory-loader/src/stubs.rs`.
   See the [GNU compatibility guidance](https://www.gnu.org/licenses/gpl-faq.html#v2v3Compatibility).
 
+The lightweight optical-flow luma, search and warp passes in
+`crates/victory-gpu/src/ofg.rs` are adapted from
+[mazenelnahal11/bettervictory-nvidia](https://github.com/mazenelnahal11/bettervictory-nvidia),
+commit `a6b7368` (`crates/victory-gpu/src/mfg.rs`), under GPL-3.0.
+
 ## Notices inside source files
 
 - `crates/victory-formats/src/texture.rs`: parts follow AMD's addrlib (Copyright Advanced Micro
   Devices, Inc., MIT); its notice is kept in the file.
 - `crates/victory-shader/src/gfx10/opcodes.rs`: opcode table after Mesa's ACO (Copyright Valve
   Corporation, MIT); its notice is kept in the file.
-- `crates/victory-formats/src/bcpack-tables.bin`: the BCPack format's constant tables, which the
-  repository's licence does not cover (docs/asset-policy.md in the source).
+- BCPack format tables are supplied separately by users who have an authorized local copy.
+  They are outside the repository's licence and the distribution (see docs/asset-policy.md).
 
 - `crates/victory-gpu/src/streamline/abi.rs` mirrors the public NVIDIA Streamline 2.14.16 ABI.
   The NVIDIA header attribution and MIT terms are in [LICENSE-Streamline.txt](LICENSE-Streamline.txt).
@@ -57,7 +62,7 @@ dependency metadata lists 245 third-party package versions for the workspace. Th
 terms are permissive (such as MIT, Apache-2.0, BSD, BSL, ISC, Zlib and Unicode-3.0) or give a
 compatible permissive option. In particular, self_cell is used under its Apache-2.0 option.
 The egui default font assets carry their own SIL OFL 1.1 and Ubuntu Font Licence terms.
-A downstream binary distributor should carry the applicable dependency and asset notices.
+A downstream binary distributor should carry the applicable dependency and asset notices. This release includes those package notices in LICENSE-DEPENDENCIES.txt.
 
 Run `cargo metadata --locked --filter-platform x86_64-pc-windows-msvc --format-version 1`
 to inspect package versions, their license expressions and the dependency graph.

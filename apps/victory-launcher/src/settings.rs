@@ -69,6 +69,7 @@ pub enum Upscaler {
 pub enum FrameGen {
     Off,
     Dlss,
+    OpticalFlow,
     OptiScaler,
     SmoothMotion,
 }
@@ -204,6 +205,8 @@ impl Settings {
             FrameGen::OptiScaler
         } else if framegen_on(&self.config) {
             FrameGen::Dlss
+        } else if self.get("VICTORY_OFG_X").is_some_and(|x| matches!(x.trim(), "2" | "3" | "4" | "6")) {
+            FrameGen::OpticalFlow
         } else {
             FrameGen::Off
         }
@@ -213,11 +216,15 @@ impl Settings {
     /// submission: thin lists off and async submit on (written, not hidden).
     pub fn set_framegen(&mut self, choice: FrameGen) {
         let was = self.framegen();
-        if choice == was {
-            return;
-        }
         self.smooth_motion = choice == FrameGen::SmoothMotion;
         self.optiscaler_fg = choice == FrameGen::OptiScaler;
+        if choice == FrameGen::OpticalFlow {
+            if was != FrameGen::OpticalFlow {
+                self.set("VICTORY_OFG_X", Some("2"));
+            }
+        } else {
+            self.set("VICTORY_OFG_X", None);
+        }
         if choice == FrameGen::Dlss {
             self.set("VICTORY_FRAMEGEN", Some("1"));
             if self.get("VICTORY_FRAMEGEN_X").is_none_or(|x| x.trim() == "0") {

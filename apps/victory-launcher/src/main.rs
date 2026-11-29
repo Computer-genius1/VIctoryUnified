@@ -268,6 +268,7 @@ impl App {
             },
             match self.settings.framegen() {
                 FrameGen::Off => "off".to_owned(),
+                FrameGen::OpticalFlow => format!("Lightweight Optical Flow {}x (experimental)", self.settings.get("VICTORY_OFG_X").unwrap_or("2")),
                 FrameGen::OptiScaler => "OptiScaler 2x (End key)".to_owned(),
                 FrameGen::SmoothMotion => "NVIDIA Smooth Motion".to_owned(),
                 FrameGen::Dlss => format!("DLSS Frame Generation {}x", self.settings.get("VICTORY_FRAMEGEN_X").unwrap_or("2")),

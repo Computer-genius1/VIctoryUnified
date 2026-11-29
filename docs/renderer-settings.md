@@ -132,6 +132,8 @@ Started without the launcher (`victory.exe run ... --execute`), the game still r
 | --- | --- | --- | --- | --- |
 | `VICTORY_SYNC_IN_PLACE` | Descriptor sync: compare in place | 1 on, 0 off | off | About 1% faster in the open world. No change to the picture. |
 | `VICTORY_SYNC_FINE` | Descriptor sync: smaller jobs | 1 on, 0 off | off | About 1% faster in the open world. No change to the picture. |
+| `VICTORY_NOTE_SKIP` | Descriptor sync: fewer locks | 1 on, 0 off | on | Descriptor writes that have nothing to take out of the texture queue or the texture spans skip those two locks (most writes in the open world). Same result. Off: every write takes both, as before. |
+| `VICTORY_NULL_COPY` | Descriptor sync: copied null views | 1 on, 0 off | on | Empty descriptor slots get a null view copied from one made once, instead of a new one made each time (most of what the heap sync makes in the open world). Same descriptors. Off: made each time, as before. |
 | `VICTORY_ASYNC_SUBMIT` | Async submit | 1 on, 0 off | off | Submits on its own thread. Needed by DLSS Frame Generation without thin lists. |
 | `VICTORY_CARD_STEPS` | Card steps | `0`, `1`, `2` | 0 | Compares the game's buffers on the card instead of the CPU. |
 | `VICTORY_CARD_AWAKE` | Keep the card awake | `1`, `turns`, `0` | off | Stops the GPU clocking down between submissions. |
@@ -147,6 +149,10 @@ Started without the launcher (`victory.exe run ... --execute`), the game still r
 | `VICTORY_CARD_BUFFERS_MIN_KB` | Card compares from (KB) | whole number 1 to 1048576 | the build's own minimum | Smallest buffer compared on the card. |
 | `VICTORY_WINDOWS_BAR_MB` | Resizable BAR window (MB) | whole number 0 to 16384 | 0 (off) | Video memory the CPU writes straight into (needs Resizable BAR). |
 | `VICTORY_PORT_CONSTANTS` | Constants heap in place | 1 on, 0 off | off | Keeps the game's constants heap where it is. (experimental) |
+| `VICTORY_PC_MEMORY` | PC-native memory (experimental) | 1 on, 0 off | off | Step 1: records which copies of the game's memory only the CPU writes, only the GPU writes, or both (a log line with the frame rate). Step 2: buffers shaders cannot write, which were read by the card from the PC's memory at every use, are kept in video memory the CPU writes through Resizable BAR. Needs Resizable BAR; without it step 2 does nothing. See docs/pc-memory.md. (experimental) |
+| `VICTORY_PC_MEMORY_BAR_MB` | PC-native memory: video memory for step 2 (MB) | whole number 0 to 4096 | 2048 | Most video memory step 2 takes for buffers the CPU writes through Resizable BAR. 0 turns step 2 off and keeps step 1. Lower it if video memory runs out; a fifth of the card's budget is always left free. (experimental) |
+| `VICTORY_PC_MEMORY_BAR_FIRST` | PC-native memory: step 2b | 1 on, 0 off | on (with PC-native memory) | Buffers shaders cannot write, and that the game's own copies have not written, go to video memory the CPU writes before a card copy is made: no copy in the PC's memory, no per-submission sends, no copy work on the card. Off: only buffers that would not get a card copy (step 2). For comparing the two. (experimental) |
+| `VICTORY_PC_MEMORY_BAR_COPIED` | PC-native memory: step 2c | 1 on, 0 off | on (with step 2b) | Buffers the game fills with its own copies (uploads) go to video memory the CPU writes too: most of the CPU-only data. The game's copies into them run on the card in order. Off: only buffers no game copy wrote (step 2b). (experimental) |
 | `VICTORY_AGILITY` | Direct3D 12 Agility SDK | `1`, `0` | Windows 10 only | Newer Direct3D 12 runtime beside the game. Windows 11 has it built in. |
 
 ### Texture streaming
@@ -167,8 +173,8 @@ Started without the launcher (`victory.exe run ... --execute`), the game still r
 | `VICTORY_NO_WATCHDOG` | No watchdog | any value on; remove the line for off | off | Stops the game ending itself when a frame takes very long (any value turns it on). (experimental) |
 | `VICTORY_PARAM_DUMP` | Dump the game's parameter table | 1 on, 0 off | off | Writes every render parameter (hash and value) to params-60s.txt and params-180s.txt in the data folder. For finding LOD and distance settings. (experimental) |
 | `VICTORY_PARAMS` | Parameter overrides | text | none | 0xHASH=value pairs, comma separated (a value with a dot is a float, else a whole number): those game parameters are set and kept at those values. (experimental) |
+| `VICTORY_DESC_SPLIT` | Descriptor timing in the log | 1 on, 0 off | off | Logs where the making of descriptors goes each frame (stale-view notes, views and twins, nulls, putting, keeping). A little overhead; for finding what to speed up next. (experimental) |
 | `VICTORY_LOG` | Log filter | text | info | What the log keeps: warn, info, debug, or per module (victory_gpu=info,warn). |
-
 ### Not read by this build
 
 `VICTORY_AMBIENT_SPECULAR`, `VICTORY_WATER_LIGHT`, `VICTORY_LEAVE_OUT`, `VICTORY_EARLY_DEPTH`, `VICTORY_WC_NO_BACK`, `VICTORY_SOFT_VIEWS` and `VICTORY_QUALITY` were in the F1 menu or older launchers but have no effect in this build. `VICTORY_WORLD_OBJECT_DISTANCE` (prop draw distance) was tried and removed: making a script handle for every prop crashes the game.

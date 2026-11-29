@@ -46,8 +46,8 @@ use windows::core::Interface;
 
 use crate::object::Object;
 
-/// Where `sl.interposer.dll` is looked for without `VICTORY_STREAMLINE_DIR`.
-pub const DEFAULT_DIR: &str = r"C:\dev\sdk\streamline-sdk-v2.14.16\bin\x64";
+/// Default subdirectory for an executable without a Streamline installation yet.
+const DEFAULT_DIR: &str = "streamline";
 const INTERPOSER: &str = "sl.interposer.dll";
 /// The project id NGX is given (engine "custom", no NVIDIA application id).
 const PROJECT_ID: &CStr = c"6f0d7b2e-3a41-4c1e-9b57-2d8e4f1a9c30";
@@ -61,11 +61,12 @@ const VIEWPORT_FG: u32 = 0;
 /// executable; [`DEFAULT_DIR`] if neither has `sl.interposer.dll`.
 fn default_dir() -> PathBuf {
     if let Some(exe_dir) = std::env::current_exe().ok().and_then(|p| p.parent().map(Path::to_path_buf)) {
-        for dir in [exe_dir.join("streamline"), exe_dir.join("..").join("streamline")] {
+        for dir in [exe_dir.join(DEFAULT_DIR), exe_dir.join("..").join(DEFAULT_DIR)] {
             if dir.join(INTERPOSER).is_file() {
                 return dir;
             }
         }
+        return exe_dir.join(DEFAULT_DIR);
     }
     PathBuf::from(DEFAULT_DIR)
 }

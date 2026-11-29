@@ -417,7 +417,11 @@ fn runtime(
         cmd.env("VICTORY_FSR_DLL", fsr);
     }
     cmd.envs(env)
-        .envs(overrides.iter().cloned())
+        .envs(overrides.iter().cloned());
+    if settings.framegen() != FrameGen::OpticalFlow {
+        cmd.env_remove("VICTORY_OFG_X");
+    }
+    cmd
         .env("VICTORY_CACHE_DIR", root.join("cache"))
         .env("VICTORY_DATA_DIR", root.join("data"))
         .env("VICTORY_SETTINGS_MENU", "0");
@@ -636,6 +640,9 @@ fn play_inner(root: &Path, s: &Settings, out: &Sender<Event>) -> io::Result<Opti
         )));
     }
 
+    if s.framegen() == FrameGen::OpticalFlow && s.upscaler() == Upscaler::DlssOptiScaler {
+        return Err(io::Error::other("Optical Flow requires native DLSS, FSR, or no upscaler. Choose a different upscaler under Game Options."));
+    }
     let mut overrides = Vec::new();
     if needs_optiscaler(s)
         && let Some(options) = optiscaler(root, s, out)
@@ -1006,6 +1013,31 @@ mod tests {
             receive.recv_timeout(timeout).unwrap(),
             Event::ToolDone
         ));
+    }
+
+    #[test]
+    fn optical_flow_and_native_dlss_reach_the_runtime_together() {
+        let mut s = Settings::default();
+        s.set_upscaler(Upscaler::DlssNative);
+        s.set_framegen(FrameGen::OpticalFlow);
+        assert!(!needs_optiscaler(&s));
+        let env = |settings: &Settings| {
+            runtime(Path::new("profile"), settings, Path::new("victory.exe"), &[])
+                .get_envs()
+                .filter_map(|(key, value)| Some((key.to_str()?.to_owned(), value?.to_str()?.to_owned())))
+                .collect::<std::collections::BTreeMap<_, _>>()
+        };
+        let launch_env = env(&s);
+        assert_eq!(launch_env["VICTORY_OFG_X"], "2");
+        assert_eq!(launch_env["VICTORY_DLSS"], "1");
+        assert!(!launch_env.contains_key("VICTORY_FRAMEGEN"));
+        assert!(!launch_env.contains_key("VICTORY_FRAMEGEN_X"));
+        s.set_framegen(FrameGen::Dlss);
+        // Conflicting configuration text must not enable both backends.
+        s.set("VICTORY_OFG_X", Some("2"));
+        let launch_env = env(&s);
+        assert!(!launch_env.contains_key("VICTORY_OFG_X"));
+        assert_eq!(launch_env["VICTORY_FRAMEGEN"], "1");
     }
 
     #[test]

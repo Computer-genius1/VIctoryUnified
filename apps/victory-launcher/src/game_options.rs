@@ -84,6 +84,7 @@ pub fn show(ui: &mut egui::Ui, s: &mut Settings, state: &mut State, cx: Context<
 fn hidden(s: &Settings, var: &Var) -> bool {
     match var.name {
         "VICTORY_DLSS" | "VICTORY_FRAMEGEN" => true,
+        "VICTORY_OFG_X" | "VICTORY_OFG_PRESET" | "VICTORY_OFG_SCALE" | "VICTORY_OFG_PACING" | "VICTORY_OFG_TRACE" => s.framegen() != FrameGen::OpticalFlow,
         "VICTORY_MENU_X_RES" => s.get("VICTORY_CONSOLE").map(str::trim) != Some("series-x"),
         _ => false,
     }
@@ -112,6 +113,8 @@ fn framegen(ui: &mut egui::Ui, s: &mut Settings, smooth_available: bool, root: &
         ui.label("Frame generation:");
         ui.radio_value(&mut choice, FrameGen::Off, "Off");
         ui.radio_value(&mut choice, FrameGen::Dlss, "DLSS Frame Generation").on_hover_text("RTX 40/50. Sets async submit on and thin lists off (shown below).");
+        ui.radio_value(&mut choice, FrameGen::OpticalFlow, "Lightweight Optical Flow (experimental)")
+            .on_hover_text("Experimental. Defaults to 2x with the Performance preset. Supports native DLSS upscaling.");
         ui.radio_value(&mut choice, FrameGen::OptiScaler, "FSR (OptiScaler)").on_hover_text("2x; the End key toggles it in game.");
         if smooth_available {
             ui.radio_value(&mut choice, FrameGen::SmoothMotion, "NVIDIA Smooth Motion").on_hover_text("The driver's own; needs administrator rights to turn on.");
@@ -119,6 +122,9 @@ fn framegen(ui: &mut egui::Ui, s: &mut Settings, smooth_available: bool, root: &
     });
     if choice != s.framegen() {
         s.set_framegen(choice);
+    }
+    if s.framegen() == FrameGen::OpticalFlow && s.upscaler() == Upscaler::DlssOptiScaler {
+        ui.label("Choose NVIDIA DLSS (native), AMD FSR, or Off for Lightweight Optical Flow.");
     }
     if s.framegen() == FrameGen::OptiScaler {
         ui.checkbox(&mut s.framegen_at_start, "On from the start (otherwise End turns it on)");
