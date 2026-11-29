@@ -74,6 +74,8 @@ pub const CATEGORIES: &[(&str, bool)] = &[
     ("Display and resolution", true),
     ("Controls", true),
     ("Lighting and visual effects", true),
+    ("Skip effects (more FPS, worse picture)", true),
+    ("Game world", true),
     ("Performance optimizations", false),
     ("CPU and GPU synchronization", false),
     ("Memory management", false),
@@ -108,6 +110,7 @@ pub const VARS: &[Var] = &[
     Var { name: "VICTORY_F16_NEAREST", category: "Graphics and rendering", label: "16-bit float rounding fix", help: "Rounds half-precision maths as the console does. Fixes picture errors.", impact: &[Q], kind: Kind::Switch(On::One), unset: "off", experimental: false, shaders: true },
     Var { name: "VICTORY_WAVE64_PAIRED", category: "Graphics and rendering", label: "Paired wave64 shaders", help: "Translates the console's 64-wide shader programs in pairs. Fixes missing effects.", impact: &[Q], kind: Kind::Switch(On::One), unset: "off", experimental: false, shaders: true },
     Var { name: "VICTORY_E5_TARGETS", category: "Graphics and rendering", label: "Packed HDR render targets", help: "Stand-in format for the console's shared-exponent targets. r11g11b10 uses less memory.", impact: &[P, Q], kind: Kind::Choice(&[("r11g11b10", "r11g11b10")]), unset: "16-bit float", experimental: false, shaders: false },
+    Var { name: "VICTORY_TEXTURE_DROP_LEVELS", category: "Graphics and rendering", label: "Texture quality", help: "Leaves the largest levels of big textures out (never below 256 px): each step is a quarter of their video memory, reading and uploading. Softer surfaces up close; fewer stalls on 8 GB cards. Needs Texture levels on demand off (the default).", impact: &[P, Q], kind: Kind::Choice(&[("0", "Full"), ("1", "Half (1/4 the memory)"), ("2", "Quarter (1/16 the memory)")]), unset: "Full", experimental: true, shaders: false },
     // DLSS and upscaling
     Var { name: "VICTORY_DLSS", category: "DLSS and upscaling", label: "Native DLSS upscaling", help: "NVIDIA DLSS (through Streamline) does the game's upscaling. RTX cards.", impact: &[P, Q], kind: Kind::Switch(On::One), unset: "off", experimental: false, shaders: false },
     Var { name: "VICTORY_DLSS_MODE", category: "DLSS and upscaling", label: "DLSS quality", help: "How much smaller the scene is drawn. Performance is fastest; DLAA draws at full size.", impact: &[P, Q], kind: Kind::Choice(&[("ultraperformance", "Ultra Performance"), ("performance", "Performance"), ("balanced", "Balanced"), ("quality", "Quality"), ("dlaa", "DLAA")]), unset: "Quality", experimental: false, shaders: false },
@@ -162,10 +165,34 @@ pub const VARS: &[Var] = &[
     Var { name: "VICTORY_UPLOAD_AHEAD", category: "Texture streaming", label: "Upload ahead", help: "Uploads streamed textures before they are drawn.", impact: &[P], kind: Kind::Switch(On::NotZero), unset: "off", experimental: false, shaders: false },
     Var { name: "VICTORY_LEVELS_ON_DEMAND", category: "Texture streaming", label: "Texture levels on demand", help: "Uploads texture levels only when drawn.", impact: &[P, Q], kind: Kind::Switch(On::One), unset: "off", experimental: true, shaders: false },
     Var { name: "VICTORY_TEXBACK_ASYNC", category: "Texture streaming", label: "Texture read-backs on their own thread", help: "Texture copies back to the game off the main thread.", impact: &[P, S], kind: Kind::Switch(On::One), unset: "off", experimental: true, shaders: false },
+    // Skip effects: the runtime leaves out the pipelines of these effects by their
+    // shaders' names (`crates/victory-gpu/src/pipeline/make.rs` SKIPPABLE); their
+    // draws are dropped before any translation work. Read at start.
+    Var { name: "VICTORY_SKIP_SHADOWS", category: "Skip effects (more FPS, worse picture)", label: "No shadows", help: "Skips drawing the scene into the sun's and lights' shadow maps (the scene is drawn several extra times for them). Nothing casts shadows.", impact: &[P, Q], kind: Kind::Switch(On::One), unset: "drawn", experimental: true, shaders: false },
+    Var { name: "VICTORY_SKIP_VEGETATION", category: "Skip effects (more FPS, worse picture)", label: "No foliage", help: "Skips foliage, bushes and tree leaves. Big savings in green areas; the world looks bare.", impact: &[P, Q], kind: Kind::Switch(On::One), unset: "drawn", experimental: true, shaders: false },
+    Var { name: "VICTORY_SKIP_DISTANT", category: "Skip effects (more FPS, worse picture)", label: "Short draw distance", help: "Skips the distant stand-ins (super-LOD models, impostors, far lights): the world ends where detailed objects end.", impact: &[P, Q], kind: Kind::Switch(On::One), unset: "drawn", experimental: true, shaders: false },
+    Var { name: "VICTORY_SKIP_REFLECTIONS", category: "Skip effects (more FPS, worse picture)", label: "No planar reflections", help: "Skips redrawing the scene for mirror and water reflections.", impact: &[P, Q], kind: Kind::Switch(On::One), unset: "drawn", experimental: true, shaders: false },
+    Var { name: "VICTORY_SKIP_VOLUMETRICS", category: "Skip effects (more FPS, worse picture)", label: "No volumetric light and fog", help: "Skips light shafts and fog volumes, with the passes that combine them into the picture.", impact: &[P, Q, S], kind: Kind::Switch(On::One), unset: "drawn", experimental: true, shaders: false },
+    Var { name: "VICTORY_SKIP_PARTICLES", category: "Skip effects (more FPS, worse picture)", label: "No particles", help: "Skips GPU particles and rain/weather particles.", impact: &[P, Q], kind: Kind::Switch(On::One), unset: "drawn", experimental: true, shaders: false },
+    Var { name: "VICTORY_SKIP_DECALS", category: "Skip effects (more FPS, worse picture)", label: "No decals", help: "Skips decals (dirt, markings, blood, tyre tracks) drawn onto surfaces.", impact: &[P, Q], kind: Kind::Switch(On::One), unset: "drawn", experimental: true, shaders: false },
+    // Game world: ScriptHook VI (`apps/victory/src/scripthook_host.rs`) and its plugins,
+    // installed locally; none are part of releases.
+    Var { name: "VICTORY_SCRIPTHOOK", category: "Game world", label: "ScriptHook VI (F4 trainer)", help: "Starts a locally installed ScriptHook VI: the F4 trainer and plugins such as the densities below. Offline Story Mode only.", impact: &[S], kind: Kind::Switch(On::One), unset: "off", experimental: true, shaders: false },
+    Var { name: "VICTORY_SCRIPTHOOK_DIR", category: "Game world", label: "ScriptHook VI folder", help: "The folder holding shvi\\shvi_core.dll.", impact: &[], kind: Kind::Text, unset: "scripthook beside the install's bin folder", experimental: false, shaders: false },
+    // Read by the plugin victory_density (built locally): each frame it calls the
+    // game's density functions with these multipliers.
+    Var { name: "VICTORY_WORLD_PED_DENSITY", category: "Game world", label: "Pedestrian density", help: "Share of people on foot the game spawns (1.0: the game's own). Fewer people, fewer draw calls. Needs the F4 trainer setup.", impact: &[P], kind: Kind::Float { min: 0.0, max: 1.0 }, unset: "the game's own", experimental: true, shaders: false },
+    Var { name: "VICTORY_WORLD_TRAFFIC_DENSITY", category: "Game world", label: "Traffic density", help: "Share of moving cars the game spawns (1.0: the game's own). Needs the F4 trainer setup.", impact: &[P], kind: Kind::Float { min: 0.0, max: 1.0 }, unset: "the game's own", experimental: true, shaders: false },
+    Var { name: "VICTORY_WORLD_PARKED_DENSITY", category: "Game world", label: "Parked car density", help: "Share of parked cars the game spawns (1.0: the game's own). Needs the F4 trainer setup.", impact: &[P], kind: Kind::Float { min: 0.0, max: 1.0 }, unset: "the game's own", experimental: true, shaders: false },
+    Var { name: "VICTORY_WORLD_PED_DISTANCE", category: "Game world", label: "People draw distance (m)", help: "People farther than this are not drawn. Lower: fewer draw calls, people pop in closer. You and mission characters are left alone. Needs the F4 trainer setup.", impact: &[P], kind: Kind::Int { min: 10, max: 2000 }, unset: "the game's own", experimental: true, shaders: false },
+    Var { name: "VICTORY_WORLD_VEHICLE_DISTANCE", category: "Game world", label: "Vehicle draw distance (m)", help: "Vehicles farther than this are not drawn. Your vehicle and mission vehicles are left alone. Needs the F4 trainer setup.", impact: &[P], kind: Kind::Int { min: 10, max: 2000 }, unset: "the game's own", experimental: true, shaders: false },
+    Var { name: "VICTORY_WORLD_VEHICLE_LOD", category: "Game world", label: "Vehicle detail", help: "Vehicles switch to their simpler models sooner (1.0: the game's own, 0.1: soonest). Your vehicle is left alone. Needs the F4 trainer setup.", impact: &[P], kind: Kind::Float { min: 0.1, max: 1.0 }, unset: "the game's own", experimental: true, shaders: false },
     // Advanced and experimental
     Var { name: "VICTORY_BVH_BUILDER", category: "Advanced and experimental", label: "Ray tracing", help: "Builds the ray-tracing structures. Very slow and partly broken; use with Render scale unset.", impact: &[P, Q, S], kind: Kind::Switch(On::One), unset: "off", experimental: true, shaders: true },
     Var { name: "VICTORY_BVH_SIZES_WAIT", category: "Advanced and experimental", label: "Ray tracing: wait for sizes", help: "Waits for structure sizes (with ray tracing).", impact: &[S], kind: Kind::Switch(On::One), unset: "off", experimental: true, shaders: false },
     Var { name: "VICTORY_NO_WATCHDOG", category: "Advanced and experimental", label: "No watchdog", help: "Stops the game ending itself when a frame takes very long (any value turns it on).", impact: &[S], kind: Kind::Switch(On::Present), unset: "off", experimental: true, shaders: false },
+    Var { name: "VICTORY_PARAM_DUMP", category: "Advanced and experimental", label: "Dump the game's parameter table", help: "Writes every render parameter (hash and value) to params-60s.txt and params-180s.txt in the data folder. For finding LOD and distance settings.", impact: &[], kind: Kind::Switch(On::One), unset: "off", experimental: true, shaders: false },
+    Var { name: "VICTORY_PARAMS", category: "Advanced and experimental", label: "Parameter overrides", help: "0xHASH=value pairs, comma separated (a value with a dot is a float, else a whole number): those game parameters are set and kept at those values.", impact: &[P, Q, S], kind: Kind::Text, unset: "none", experimental: true, shaders: false },
     Var { name: "VICTORY_LOG", category: "Advanced and experimental", label: "Log filter", help: "What the log keeps: warn, info, debug, or per module (victory_gpu=info,warn).", impact: &[], kind: Kind::Text, unset: "info", experimental: false, shaders: false },
 ];
 
@@ -173,6 +200,8 @@ pub const VARS: &[Var] = &[
 pub const NO_EFFECT: &[&str] = &[
     "VICTORY_AMBIENT_SPECULAR", "VICTORY_WATER_LIGHT", "VICTORY_LEAVE_OUT", "VICTORY_EARLY_DEPTH",
     "VICTORY_WC_NO_BACK", "VICTORY_SOFT_VIEWS", "VICTORY_QUALITY",
+    // Prop draw distance: handles for every prop crash the game (2026-11-28).
+    "VICTORY_WORLD_OBJECT_DISTANCE",
 ];
 
 /// The F1 menu's own variables: the game derives others from them, so with the

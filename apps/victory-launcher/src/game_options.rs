@@ -48,6 +48,16 @@ pub fn show(ui: &mut egui::Ui, s: &mut Settings, state: &mut State, cx: Context<
             match category {
                 "DLSS and upscaling" => upscaler(ui, s),
                 "Frame Generation" => framegen(ui, s, cx.smooth_motion_available, cx.root),
+                "Game world" => {
+                    let installed = cx.root.join("scripthook").join("shvi").join("plugins").join("victory_density.asi").is_file();
+                    ui.label(RichText::new(
+                        "Changes the game itself through ScriptHook VI, which you build and install yourself (it is not part of \
+                        VIctoryUnified's releases). Offline Story Mode only. Lower densities mean fewer people and cars to draw.",
+                    ).color(DIM).small());
+                    if !installed && s.get("VICTORY_SCRIPTHOOK_DIR").is_none() {
+                        ui.label(RichText::new("The density plugin (scripthook\\shvi\\plugins\\victory_density.asi) is not installed here.").color(WARN).small());
+                    }
+                }
                 _ => {}
             }
             egui::Grid::new(category).num_columns(2).spacing([14.0, 4.0]).striped(false).show(ui, |ui| {

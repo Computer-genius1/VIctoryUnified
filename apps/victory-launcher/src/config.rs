@@ -168,6 +168,21 @@ pub fn check(text: &str) -> Vec<Issue> {
             }
         }
     }
+    // The Game world densities act only through ScriptHook VI's plugin.
+    let scripthook = get(text, "VICTORY_SCRIPTHOOK").is_some_and(|v| v.trim() == "1");
+    if !scripthook {
+        for (i, line) in text.lines().enumerate() {
+            if let Line::Var { name, .. } = parse(line)
+                && name.to_ascii_uppercase().starts_with("VICTORY_WORLD_")
+            {
+                issues.push(Issue {
+                    line: i + 1,
+                    severity: Severity::Warning,
+                    text: format!("{name} needs ScriptHook VI on (VICTORY_SCRIPTHOOK=1) and its density plugin; without them it does nothing"),
+                });
+            }
+        }
+    }
     issues
 }
 
@@ -271,6 +286,15 @@ mod tests {
         let issues = check(t);
         assert!(issues.iter().any(|i| i.text.contains("set by the launcher")));
         assert!(issues.iter().any(|i| i.text.contains("ignored")));
+    }
+
+    #[test]
+    fn densities_without_scripthook_are_flagged() {
+        let off = check("VICTORY_WORLD_PED_DENSITY=0.5\n");
+        assert!(off.iter().any(|i| i.severity == Severity::Warning && i.text.contains("needs ScriptHook VI")));
+        assert!(check("VICTORY_WORLD_PED_DENSITY=1.5\n").iter().any(|i| i.severity == Severity::Error));
+        let on = check("VICTORY_SCRIPTHOOK=1\nVICTORY_WORLD_PED_DENSITY=0.5\nVICTORY_WORLD_TRAFFIC_DENSITY=0\n");
+        assert!(on.iter().all(|i| !i.text.contains("needs ScriptHook VI") && i.severity != Severity::Error));
     }
 
     #[test]

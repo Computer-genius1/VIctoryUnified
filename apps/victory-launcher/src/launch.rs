@@ -305,6 +305,21 @@ fn log_path(root: &Path, kind: &str) -> io::Result<PathBuf> {
     Ok(log.join(format!("{kind}-{stamp}-{}.log", std::process::id())))
 }
 
+/// Whether the variable `key` changes how shaders are translated: the switches
+/// the runtime puts in its shader cache key (`crates/victory-gpu/src/shader_cache.rs`,
+/// with `victory_shader::emit::group_sync` and `shader_opt`).
+fn translation_switch(key: &std::ffi::OsStr) -> bool {
+    const SWITCHES: &[&str] = &[
+        "VICTORY_WAVE_WIDE", "VICTORY_WAVE_DEEP_SKIPS", "VICTORY_WAVE_OWN_BITS", "VICTORY_WAVE_LOCAL",
+        "VICTORY_WAVE64_PAIRED", "VICTORY_THREAD_TICKET", "VICTORY_PAIRED_EXCLUDE", "VICTORY_BVH_MISS",
+        "VICTORY_F16_NEAREST", "VICTORY_HELPER_OWN", "VICTORY_FIRSTLANE_OWN", "VICTORY_FIRST_HALF",
+        "VICTORY_STRICT_JOINS", "VICTORY_MESH_OUTPUT_STRICT", "VICTORY_BVH_FENCES", "VICTORY_BVH_BOUNDS",
+        "VICTORY_GROUP_SYNC", "VICTORY_SHADER_OPT", "VICTORY_BVH_BUILDER",
+    ];
+    let key = key.to_string_lossy();
+    SWITCHES.iter().any(|s| key.eq_ignore_ascii_case(s))
+}
+
 fn shaders(root: &Path, settings: &Settings, force: bool, out: &Sender<Event>) -> io::Result<()> {
     let pack = Path::new(settings.game_dir.trim()).join("shaders.rpf");
     let meta = fs::metadata(&pack)
@@ -324,7 +339,10 @@ fn shaders(root: &Path, settings: &Settings, force: bool, out: &Sender<Event>) -
         meta.modified()?,
         fs::metadata(&exe)?.modified()?
     );
-    for (key, value) in cmd.get_envs().filter(|(_, value)| value.is_some()) {
+    // Only the switches that change translated shaders (the runtime's own cache key,
+    // `crates/victory-gpu/src/shader_cache.rs`) start a new warm-up: a change to any
+    // other Game Option, such as VSync or a skipped effect, does not.
+    for (key, value) in cmd.get_envs().filter(|(key, value)| value.is_some() && translation_switch(key)) {
         use std::fmt::Write as _;
         let _ = writeln!(stamp, "{key:?}={value:?}");
     }
@@ -829,6 +847,16 @@ mod tests {
         let cmd = runtime(root, &s, &runner(root), &[]);
         assert!(cmd.get_envs().any(|(k, v)| k == "VICTORY_RENDER_SCALE" && v == Some(std::ffi::OsStr::new("0.5"))));
         assert!(!cmd.get_envs().any(|(k, v)| k == "VICTORY_OWN_UPSCALER" && v.is_some()));
+    }
+
+    #[test]
+    fn only_translation_switches_start_a_new_shader_warm_up() {
+        use std::ffi::OsStr;
+        assert!(translation_switch(OsStr::new("VICTORY_F16_NEAREST")));
+        assert!(translation_switch(OsStr::new("victory_wave64_paired")));
+        for other in ["VICTORY_VSYNC", "VICTORY_SKIP_SHADOWS", "VICTORY_RENDER_SCALE", "VICTORY_TEXTURE_DROP_LEVELS"] {
+            assert!(!translation_switch(OsStr::new(other)), "{other}");
+        }
     }
 
     #[test]

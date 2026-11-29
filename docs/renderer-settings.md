@@ -41,6 +41,7 @@ Started without the launcher (`victory.exe run ... --execute`), the game still r
 | `VICTORY_F16_NEAREST` | 16-bit float rounding fix | 1 on, 0 off | off | Rounds half-precision maths as the console does. Fixes picture errors. |
 | `VICTORY_WAVE64_PAIRED` | Paired wave64 shaders | 1 on, 0 off | off | Translates the console's 64-wide shader programs in pairs. Fixes missing effects. |
 | `VICTORY_E5_TARGETS` | Packed HDR render targets | `r11g11b10` | 16-bit float | Stand-in format for the console's shared-exponent targets. r11g11b10 uses less memory. |
+| `VICTORY_TEXTURE_DROP_LEVELS` | Texture quality | `0`, `1`, `2` | Full | Leaves the largest levels of big textures out (never below 256 px): each step is a quarter of their video memory, reading and uploading. Softer surfaces up close; fewer stalls on 8 GB cards. Needs Texture levels on demand off (the default). (experimental) |
 
 ### DLSS and upscaling
 
@@ -84,6 +85,31 @@ Started without the launcher (`victory.exe run ... --execute`), the game still r
 | --- | --- | --- | --- | --- |
 | `VICTORY_AMBIENT` | Light estimate | number 0.05 to 4.0 | off | Stand-in for the light the console's ray-traced probes give. Fixes dark rooms. |
 | `VICTORY_AMBIENT_AIR` | Fog cap | number 0.0 to 10.0 | the game's own | Most light the fog scatters, as a multiple of the light around. Stops glowing slabs of fog. |
+
+### Skip effects (more FPS, worse picture)
+
+| Variable | Setting | Values | Not set | What it does |
+| --- | --- | --- | --- | --- |
+| `VICTORY_SKIP_SHADOWS` | No shadows | 1 on, 0 off | drawn | Skips drawing the scene into the sun's and lights' shadow maps (the scene is drawn several extra times for them). Nothing casts shadows. (experimental) |
+| `VICTORY_SKIP_VEGETATION` | No foliage | 1 on, 0 off | drawn | Skips foliage, bushes and tree leaves. Big savings in green areas; the world looks bare. (experimental) |
+| `VICTORY_SKIP_DISTANT` | Short draw distance | 1 on, 0 off | drawn | Skips the distant stand-ins (super-LOD models, impostors, far lights): the world ends where detailed objects end. (experimental) |
+| `VICTORY_SKIP_REFLECTIONS` | No planar reflections | 1 on, 0 off | drawn | Skips redrawing the scene for mirror and water reflections. (experimental) |
+| `VICTORY_SKIP_VOLUMETRICS` | No volumetric light and fog | 1 on, 0 off | drawn | Skips light shafts and fog volumes, with the passes that combine them into the picture. (experimental) |
+| `VICTORY_SKIP_PARTICLES` | No particles | 1 on, 0 off | drawn | Skips GPU particles and rain/weather particles. (experimental) |
+| `VICTORY_SKIP_DECALS` | No decals | 1 on, 0 off | drawn | Skips decals (dirt, markings, blood, tyre tracks) drawn onto surfaces. (experimental) |
+
+### Game world
+
+| Variable | Setting | Values | Not set | What it does |
+| --- | --- | --- | --- | --- |
+| `VICTORY_SCRIPTHOOK` | ScriptHook VI (F4 trainer) | 1 on, 0 off | off | Starts a locally installed ScriptHook VI: the F4 trainer and plugins such as the densities below. Offline Story Mode only. (experimental) |
+| `VICTORY_SCRIPTHOOK_DIR` | ScriptHook VI folder | text | scripthook beside the install's bin folder | The folder holding shvi\shvi_core.dll. |
+| `VICTORY_WORLD_PED_DENSITY` | Pedestrian density | number 0.0 to 1.0 | the game's own | Share of people on foot the game spawns (1.0: the game's own). Fewer people, fewer draw calls. Needs the F4 trainer setup. (experimental) |
+| `VICTORY_WORLD_TRAFFIC_DENSITY` | Traffic density | number 0.0 to 1.0 | the game's own | Share of moving cars the game spawns (1.0: the game's own). Needs the F4 trainer setup. (experimental) |
+| `VICTORY_WORLD_PARKED_DENSITY` | Parked car density | number 0.0 to 1.0 | the game's own | Share of parked cars the game spawns (1.0: the game's own). Needs the F4 trainer setup. (experimental) |
+| `VICTORY_WORLD_PED_DISTANCE` | People draw distance (m) | whole number 10 to 2000 | the game's own | People farther than this are not drawn. Lower: fewer draw calls, people pop in closer. You and mission characters are left alone. Needs the F4 trainer setup. (experimental) |
+| `VICTORY_WORLD_VEHICLE_DISTANCE` | Vehicle draw distance (m) | whole number 10 to 2000 | the game's own | Vehicles farther than this are not drawn. Your vehicle and mission vehicles are left alone. Needs the F4 trainer setup. (experimental) |
+| `VICTORY_WORLD_VEHICLE_LOD` | Vehicle detail | number 0.1 to 1.0 | the game's own | Vehicles switch to their simpler models sooner (1.0: the game's own, 0.1: soonest). Your vehicle is left alone. Needs the F4 trainer setup. (experimental) |
 
 ### Performance optimizations
 
@@ -139,10 +165,13 @@ Started without the launcher (`victory.exe run ... --execute`), the game still r
 | `VICTORY_BVH_BUILDER` | Ray tracing | 1 on, 0 off | off | Builds the ray-tracing structures. Very slow and partly broken; use with Render scale unset. (experimental) |
 | `VICTORY_BVH_SIZES_WAIT` | Ray tracing: wait for sizes | 1 on, 0 off | off | Waits for structure sizes (with ray tracing). (experimental) |
 | `VICTORY_NO_WATCHDOG` | No watchdog | any value on; remove the line for off | off | Stops the game ending itself when a frame takes very long (any value turns it on). (experimental) |
+| `VICTORY_PARAM_DUMP` | Dump the game's parameter table | 1 on, 0 off | off | Writes every render parameter (hash and value) to params-60s.txt and params-180s.txt in the data folder. For finding LOD and distance settings. (experimental) |
+| `VICTORY_PARAMS` | Parameter overrides | text | none | 0xHASH=value pairs, comma separated (a value with a dot is a float, else a whole number): those game parameters are set and kept at those values. (experimental) |
 | `VICTORY_LOG` | Log filter | text | info | What the log keeps: warn, info, debug, or per module (victory_gpu=info,warn). |
+
 ### Not read by this build
 
-`VICTORY_AMBIENT_SPECULAR`, `VICTORY_WATER_LIGHT`, `VICTORY_LEAVE_OUT`, `VICTORY_EARLY_DEPTH`, `VICTORY_WC_NO_BACK`, `VICTORY_SOFT_VIEWS` and `VICTORY_QUALITY` were in the F1 menu or older launchers but have no effect in this build.
+`VICTORY_AMBIENT_SPECULAR`, `VICTORY_WATER_LIGHT`, `VICTORY_LEAVE_OUT`, `VICTORY_EARLY_DEPTH`, `VICTORY_WC_NO_BACK`, `VICTORY_SOFT_VIEWS` and `VICTORY_QUALITY` were in the F1 menu or older launchers but have no effect in this build. `VICTORY_WORLD_OBJECT_DISTANCE` (prop draw distance) was tried and removed: making a script handle for every prop crashes the game.
 
 ### Other switches
 

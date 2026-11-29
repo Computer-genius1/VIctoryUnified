@@ -282,6 +282,8 @@ pub fn run(
         late.load(file, show).map_err(|e| format!("{e:#}"))
     }));
     crate::scripthook_host::start(title_dir, image.base(), image.info().size_of_image as u64, image.info().timestamp);
+    // The game's parameter table: dump and overrides, opt-in (`params`).
+    crate::params::start(image.base(), hash.starts_with("b99f876b74d4a77f"));
     // SAFETY: imports are bound; from here on we run title code.
     let main = unsafe { Arc::new(image).spawn_main(dlls)? };
     let code = main
