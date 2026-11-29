@@ -189,8 +189,21 @@ impl App {
                 self.settings.game_dir = dir.display().to_string();
             }
         });
-        let ok = launch::is_game_dir(&self.settings.game_dir);
-        if self.settings.game_dir.trim().is_empty() {
+        let found = launch::is_game_dir(&self.settings.game_dir);
+        let (incomplete, odd) =
+            if found { launch::game_dir_report(&self.settings.game_dir) } else { (None, Vec::new()) };
+        let ok = found && incomplete.is_none();
+        if let Some(why) = &incomplete {
+            ui.label(RichText::new(why).color(WARN));
+        } else if found && !odd.is_empty() {
+            ui.label(
+                RichText::new(format!(
+                    "Game found, but some files look damaged or partly copied: {}. Copy them from your dump again if the game stops early.",
+                    odd.join("; ")
+                ))
+                .color(WARN),
+            );
+        } else if self.settings.game_dir.trim().is_empty() {
             ui.label(
                 RichText::new(
                     "Pick your game folder first. Your game files are only read, never changed.",

@@ -1541,7 +1541,19 @@ pub(crate) fn present_begins(frame: u64, planes: Planes<'_>) -> Option<Presentin
         options.color_height = planes.size[1];
         options.on_error_callback = Some(present_error);
         // SAFETY: filled options for viewport 0, on the presenting thread.
-        let code = unsafe { set_options(&viewport, &options) };
+        let mut code = unsafe { set_options(&viewport, &options) };
+        // Refused with more than one generated frame: 2x, which every card with frame
+        // generation has. An RTX 4060 asked for 4x refused it at every present (1,992
+        // errors, "numFramesToGenerate (3) greater than ... numFramesToGenerateMax (1)")
+        // and never showed a generated frame (2026-11-28).
+        if on && code != 0 && code != 39 && generated > 1 {
+            tracing::warn!(asked = generated + 1, code, result = abi::result_name(code), "DLSS Frame Generation: this card or driver refused that many frames; 2x instead");
+            generated = 1;
+            options.num_frames_to_generate = 1;
+            FG_TIMES.store(2, Relaxed);
+            // SAFETY: as above.
+            code = unsafe { set_options(&viewport, &options) };
+        }
         tracing::info!(frame, on, times = generated + 1, code, result = abi::result_name(code), "DLSS Frame Generation switched");
         // 39, "warning: out of VRAM": the options are set all the same, with the card's memory
         // past its budget. Taken as set: asked again at every present (1,828 times in one

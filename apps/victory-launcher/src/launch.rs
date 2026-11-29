@@ -27,6 +27,140 @@ pub fn is_game_dir(dir: &str) -> bool {
             .is_file()
 }
 
+/// Files of the dump the game cannot start without, beside `game_scarlett_master.exe`
+/// (1.0.2.1). Without `MicrosoftGame.Config` the title runs as 00000000 with no storage;
+/// without the DLLs the runtime stops ("the title's own DLLs are missing").
+/// The game's archives too: a missing one leaves the intro without an asset it
+/// needs (issue #2's 0x80000003 at +0x6e2f1f is the game's check for an asset that was
+/// never registered).
+pub const GAME_FILES: &[&str] = &[
+    "MicrosoftGame.Config",
+    "XboxBvhBuilder.dll",
+    "amd_fidelityfx_loader_xbox.dll",
+    "libHttpClient.GDK.dll",
+    "Bink2Scarlett.dll",
+    "anim.rpf",
+    "appdata0.rpf",
+    "audio.rpf",
+    "common.rpf",
+    "data.rpf",
+    "levels.rpf",
+    "movies.rpf",
+    "navmeshes.rpf",
+    "packs.rpf",
+    "script.rpf",
+    "shaders.rpf",
+    "textures.rpf",
+];
+
+/// `game_scarlett_master.exe` of 1.0.2.1, by size: the sizes below are that build's.
+const EXE_1021: u64 = 120_181_760;
+
+/// The archives' sizes in 1.0.2.1 (a complete dump). Another size is a damaged or
+/// partly copied file.
+const SIZES_1021: &[(&str, u64)] = &[
+    ("anim.rpf", 4_407_626_384),
+    ("appdata0.rpf", 8_880),
+    ("audio.rpf", 28_543_454_672),
+    ("common.rpf", 6_642_192),
+    ("data.rpf", 481_544_304),
+    ("levels.rpf", 76_155_065_056),
+    ("movies.rpf", 8_832_481_776),
+    ("navmeshes.rpf", 6_707_512_496),
+    ("packs.rpf", 4_798_213_264),
+    ("script.rpf", 4_358_960),
+    ("shaders.rpf", 411_695_600),
+    ("textures.rpf", 192_585_024),
+];
+
+/// The dump's folders and how many files each holds in 1.0.2.1.
+const FOLDERS_1021: &[(&str, usize)] = &[("data", 46), ("pack", 21)];
+
+/// What looks wrong in a game folder that has every file (1.0.2.1 only): archives of
+/// another size, folders with fewer files. Warnings: PLAY stays on.
+pub fn odd_game_files(dir: &str) -> Vec<String> {
+    let dir = Path::new(dir.trim());
+    let size = |p: &Path| fs::metadata(p).map(|m| m.len()).ok();
+    if size(&dir.join("game_scarlett_master.exe")) != Some(EXE_1021) {
+        return Vec::new();
+    }
+    let mut odd = Vec::new();
+    for &(name, want) in SIZES_1021 {
+        if let Some(have) = size(&dir.join(name))
+            && have != want
+        {
+            odd.push(format!("{name} is {have} bytes, 1.0.2.1's is {want}"));
+        }
+    }
+    for &(name, want) in FOLDERS_1021 {
+        let have = count_files(&dir.join(name));
+        if have < want {
+            odd.push(format!("{name}\\ has {have} files, 1.0.2.1's has {want}"));
+        }
+    }
+    odd
+}
+
+fn count_files(dir: &Path) -> usize {
+    fs::read_dir(dir).map_or(0, |entries| {
+        entries.flatten().map(|e| {
+            let p = e.path();
+            if p.is_dir() { count_files(&p) } else { 1 }
+        }).sum()
+    })
+}
+
+/// [`incomplete_game_dir`] and [`odd_game_files`] for the Play page, looked at again
+/// when the folder changes or every few seconds (not at every repaint).
+pub fn game_dir_report(dir: &str) -> (Option<String>, Vec<String>) {
+    use std::sync::Mutex;
+    use std::time::{Duration, Instant};
+    type Report = (String, Instant, Option<String>, Vec<String>);
+    static LAST: Mutex<Option<Report>> = Mutex::new(None);
+    let mut last = LAST.lock().unwrap_or_else(|e| e.into_inner());
+    if let Some((d, at, incomplete, odd)) = last.as_ref()
+        && d == dir
+        && at.elapsed() < Duration::from_secs(5)
+    {
+        return (incomplete.clone(), odd.clone());
+    }
+    let incomplete = incomplete_game_dir(dir);
+    let odd = if incomplete.is_none() { odd_game_files(dir) } else { Vec::new() };
+    *last = Some((dir.to_owned(), Instant::now(), incomplete.clone(), odd.clone()));
+    (incomplete, odd)
+}
+
+/// Which of [`GAME_FILES`] the game folder `dir` lacks (names compared as Windows
+/// does, without case).
+pub fn missing_game_files(dir: &str) -> Vec<&'static str> {
+    let dir = Path::new(dir.trim());
+    GAME_FILES.iter().copied().filter(|f| !dir.join(f).is_file()).collect()
+}
+
+/// A folder right inside `dir` that holds the whole dump, when `dir` itself lacks
+/// files (a dump extracted one folder deeper than the one picked).
+pub fn complete_game_dir_inside(dir: &str) -> Option<PathBuf> {
+    fs::read_dir(dir.trim()).ok()?.flatten().map(|e| e.path()).find(|p| {
+        p.is_dir() && p.join("game_scarlett_master.exe").is_file() && missing_game_files(&p.to_string_lossy()).is_empty()
+    })
+}
+
+/// What PLAY says about an incomplete game folder (None: nothing missing).
+pub fn incomplete_game_dir(dir: &str) -> Option<String> {
+    let missing = missing_game_files(dir);
+    if missing.is_empty() {
+        return None;
+    }
+    let mut text = format!(
+        "The game folder is incomplete: {} missing. Copy every file of your dump into it, not only game_scarlett_master.exe.",
+        missing.join(", ")
+    );
+    if let Some(inside) = complete_game_dir_inside(dir) {
+        text.push_str(&format!(" The whole dump is in {}: pick that folder.", inside.display()));
+    }
+    Some(text)
+}
+
 /// The game's variables for these settings: exactly the configuration (each name
 /// once, the value that counts), then the game folder. Nothing hidden is added: the
 /// paths and the F1 switch are set in [`runtime`].
@@ -488,6 +622,12 @@ fn play_inner(root: &Path, s: &Settings, out: &Sender<Event>) -> io::Result<Opti
             game.display()
         )));
     }
+    if let Some(why) = incomplete_game_dir(&s.game_dir) {
+        return Err(io::Error::other(why));
+    }
+    for odd in odd_game_files(&s.game_dir) {
+        let _ = out.send(Event::Line(format!("Game files: {odd} (damaged or partly copied?)")));
+    }
     let mut exe = runner(root);
     prepare_agility(root, s, &exe, out);
     if let Err(error) = shaders(root, s, false, out) {
@@ -801,6 +941,51 @@ pub fn check_rebar(out: Sender<Event>) {
 mod tests {
     use super::*;
     use crate::settings::Preset;
+
+    /// A folder with only the exe is reported with what it lacks (the report of a
+    /// title 00000000 with the DLLs missing), and a whole dump one folder deeper is named.
+    #[test]
+    fn an_incomplete_game_folder_is_reported_before_play() {
+        let top = tempfile::tempdir().unwrap();
+        fs::write(top.path().join("game_scarlett_master.exe"), b"").unwrap();
+        let dir = top.path().to_string_lossy().into_owned();
+        assert!(is_game_dir(&dir));
+        assert_eq!(missing_game_files(&dir), GAME_FILES);
+        let why = incomplete_game_dir(&dir).unwrap();
+        assert!(why.contains("MicrosoftGame.Config") && why.contains("Bink2Scarlett.dll"), "{why}");
+        assert!(!why.contains("pick that folder"), "{why}");
+
+        let inner = top.path().join("GTA6");
+        fs::create_dir(&inner).unwrap();
+        for f in std::iter::once("game_scarlett_master.exe").chain(GAME_FILES.iter().copied()) {
+            fs::write(inner.join(f), b"").unwrap();
+        }
+        let why = incomplete_game_dir(&dir).unwrap();
+        assert!(why.contains(&format!("{}: pick that folder", inner.display())), "{why}");
+        assert_eq!(incomplete_game_dir(&inner.to_string_lossy()), None);
+    }
+
+    /// With 1.0.2.1's exe, an archive of another size and a short folder are named;
+    /// with another exe nothing is (the sizes are that build's).
+    #[test]
+    fn damaged_archives_of_1021_are_named() {
+        let top = tempfile::tempdir().unwrap();
+        let dir = top.path().to_string_lossy().into_owned();
+        fs::File::create(top.path().join("game_scarlett_master.exe")).unwrap().set_len(EXE_1021).unwrap();
+        fs::write(top.path().join("common.rpf"), b"short").unwrap();
+        fs::create_dir(top.path().join("pack")).unwrap();
+        for i in 0..21 {
+            fs::write(top.path().join("pack").join(i.to_string()), b"").unwrap();
+        }
+        let odd = odd_game_files(&dir);
+        assert!(odd.iter().any(|o| o.starts_with("common.rpf is 5 bytes")), "{odd:?}");
+        assert!(odd.iter().any(|o| o.starts_with("data\\ has 0 files")), "{odd:?}");
+        assert!(!odd.iter().any(|o| o.starts_with("pack")), "{odd:?}");
+        assert!(!odd.iter().any(|o| o.starts_with("levels.rpf")), "a missing archive is incomplete_game_dir's: {odd:?}");
+
+        fs::File::create(top.path().join("game_scarlett_master.exe")).unwrap().set_len(1).unwrap();
+        assert!(odd_game_files(&dir).is_empty());
+    }
 
     #[test]
     fn standalone_import_reports_completion_and_uses_the_native_save_path() {
