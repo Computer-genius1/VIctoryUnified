@@ -691,7 +691,14 @@ impl HostPipeline {
                         "host mesh pipeline refused with depth bounds; retrying without depth bounds"
                     );
                     host.log_messages();
-                    match mesh_pipeline(&host.device, &root, code(0), code(1), g, false, &name) {
+                    let fallback_state = state.replace(" depth-bounds", "");
+                    let fallback_name = super::library::name(
+                        "mesh triangles without depth bounds",
+                        &root_blob,
+                        &[&code_bytes(&code(0)), &code_bytes(&code(1))],
+                        &fallback_state,
+                    );
+                    match mesh_pipeline(&host.device, &root, code(0), code(1), g, false, &fallback_name) {
                         Ok(pso) => pso,
                         Err(fallback_error) => {
                             tracing::warn!(error = %fallback_error, ?shaders, "host mesh pipeline refused after depth-bounds fallback");
@@ -802,8 +809,14 @@ impl HostPipeline {
                 "host graphics pipeline refused with depth bounds; retrying without depth bounds"
             );
             host.log_messages();
+            let fallback_name = super::library::name(
+                "graphics without depth bounds",
+                &root_blob,
+                &[&code_bytes(&code(0)), &code_bytes(&code(1))],
+                &state.replace(" depth-bounds", ""),
+            );
             made = super::library::pipeline(
-                &name(rect_gs.as_ref()),
+                &fallback_name,
                 |library, pipeline_name| unsafe { library.LoadGraphicsPipeline(pipeline_name, &desc) },
                 || unsafe { host.device.CreateGraphicsPipelineState(&desc) },
             );
