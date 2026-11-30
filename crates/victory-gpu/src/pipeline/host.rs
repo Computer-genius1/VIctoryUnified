@@ -684,6 +684,22 @@ impl HostPipeline {
             );
             let pso = match mesh_pipeline(&host.device, &root, code(0), code(1), g, depth_bounds, &name) {
                 Ok(pso) => pso,
+                Err(e) if depth_bounds => {
+                    tracing::warn!(
+                        error = %e,
+                        ?shaders,
+                        "host mesh pipeline refused with depth bounds; retrying without depth bounds"
+                    );
+                    host.log_messages();
+                    match mesh_pipeline(&host.device, &root, code(0), code(1), g, false, &name) {
+                        Ok(pso) => pso,
+                        Err(fallback_error) => {
+                            tracing::warn!(error = %fallback_error, ?shaders, "host mesh pipeline refused after depth-bounds fallback");
+                            host.log_messages();
+                            return None;
+                        }
+                    }
+                }
                 Err(e) => {
                     tracing::warn!(error = %e, ?shaders, "host mesh pipeline refused");
                     host.log_messages();
@@ -780,6 +796,18 @@ impl HostPipeline {
             )
         };
         let mut made = make(&desc, &name(rect_gs.as_ref()));
+        if made.is_err() && depth_bounds {
+            tracing::warn!(
+                ?shaders,
+                "host graphics pipeline refused with depth bounds; retrying without depth bounds"
+            );
+            host.log_messages();
+            made = super::library::pipeline(
+                &name(rect_gs.as_ref()),
+                |library, pipeline_name| unsafe { library.LoadGraphicsPipeline(pipeline_name, &desc) },
+                || unsafe { host.device.CreateGraphicsPipelineState(&desc) },
+            );
+        }
         if made.is_err() && rect_gs.is_some() {
             // The host refused the geometry stage: once more without it.
             tracing::warn!(?shaders, "host pipeline refused with the rectangle geometry stage");
