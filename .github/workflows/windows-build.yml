@@ -3,8 +3,7 @@ name: Windows x64 build
 on:
   workflow_dispatch:
   push:
-    branches:
-      - main
+    # Build pushes to feature branches as well, so fixes are tested before merging.
     paths:
       - "**/*.rs"
       - "**/Cargo.toml"
