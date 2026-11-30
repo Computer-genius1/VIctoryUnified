@@ -5,6 +5,7 @@ on:
   push:
     branches:
       - main
+      - fix/pipeline-depth-bounds-fallback
     paths:
       - "**/*.rs"
       - "**/Cargo.toml"
