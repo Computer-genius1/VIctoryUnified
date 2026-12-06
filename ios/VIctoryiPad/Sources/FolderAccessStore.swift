@@ -22,6 +22,7 @@ final class FolderAccessStore: ObservableObject {
     private let bookmarkKey = "VIctoryUnified.selectedGameFolderBookmark"
     private var activeFolderURL: URL?
     private var scanTask: Task<Void, Never>?
+    private var scanGeneration = UUID()
 
     func selectFolder(_ url: URL) {
         releaseCurrentFolder()
@@ -100,20 +101,22 @@ final class FolderAccessStore: ObservableObject {
 
     private func scanFolder(_ url: URL) {
         scanTask?.cancel()
+        let generation = UUID()
+        scanGeneration = generation
         isScanning = true
         statusMessage = "Scanning the selected folder…"
 
-        scanTask = Task { [weak self] in
-            let summary = await Task.detached(priority: .userInitiated) {
-                Self.enumerateFolder(url)
-            }.value
-
-            guard let self, !Task.isCancelled else { return }
-            self.scanSummary = summary
-            self.isScanning = false
-            self.statusMessage = summary.skippedEntries == 0
-                ? "Folder scan complete. File-format validation is not implemented yet."
-                : "Scan complete, but \(summary.skippedEntries) item(s) could not be inspected."
+        scanTask = Task.detached(priority: .userInitiated) { [weak self] in
+            let summary = Self.enumerateFolder(url)
+            await MainActor.run {
+                guard let self, self.scanGeneration == generation else { return }
+                self.scanSummary = summary
+                self.isScanning = false
+                self.scanTask = nil
+                self.statusMessage = summary.skippedEntries == 0
+                    ? "Folder scan complete. File-format validation is not implemented yet."
+                    : "Scan complete, but \(summary.skippedEntries) item(s) could not be inspected."
+            }
         }
     }
 
@@ -144,6 +147,8 @@ final class FolderAccessStore: ObservableObject {
         }
 
         for case let fileURL as URL in enumerator {
+            if Task.isCancelled { break }
+
             guard let values = try? fileURL.resourceValues(forKeys: resourceKeys) else {
                 skippedEntries += 1
                 continue
@@ -175,6 +180,7 @@ final class FolderAccessStore: ObservableObject {
     }
 
     private func releaseCurrentFolder() {
+        scanGeneration = UUID()
         scanTask?.cancel()
         scanTask = nil
         isScanning = false
