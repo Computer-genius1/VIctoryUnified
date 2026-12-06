@@ -107,7 +107,7 @@ struct FolderPickerView: View {
                             .font(.title3.weight(.bold))
                             .lineLimit(1)
                     }
-                    Text("iPad edition · Beta 0.1")
+                    Text("iPad edition · Version 1.0 Beta 1")
                         .font(.caption)
                         .foregroundStyle(.secondary)
                 }
