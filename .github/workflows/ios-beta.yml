@@ -1,0 +1,47 @@
+name: iPadOS Build
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - "ios/**"
+      - ".github/workflows/ios-beta.yml"
+  pull_request:
+    branches: [main]
+    paths:
+      - "ios/**"
+      - ".github/workflows/ios-beta.yml"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  build-ipados:
+    runs-on: macos-15
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v5
+      - name: Show Xcode version
+        run: xcodebuild -version
+      - name: Build iPadOS simulator app
+        run: |
+          xcodebuild \
+            -project ios/VIctoryUnified/VIctoryUnifiediPad.xcodeproj \
+            -scheme VIctoryUnifiediPad \
+            -sdk iphonesimulator \
+            -configuration Debug \
+            -derivedDataPath "$RUNNER_TEMP/VIctoryUnifiedDerivedData" \
+            CODE_SIGNING_ALLOWED=NO \
+            build
+      - name: Package simulator build
+        run: |
+          ditto -c -k --sequesterRsrc --keepParent \
+            "$RUNNER_TEMP/VIctoryUnifiedDerivedData/Build/Products/Debug-iphonesimulator/VIctoryUnifiediPad.app" \
+            "$RUNNER_TEMP/VIctoryUnified-iPad-Simulator.zip"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: VIctoryUnified-iPad-simulator-build
+          path: ${{ runner.temp }}/VIctoryUnified-iPad-Simulator.zip
+          if-no-files-found: error
+          retention-days: 7
