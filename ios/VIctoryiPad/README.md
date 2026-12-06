@@ -13,7 +13,7 @@ This directory contains the first native iPadOS app shell for selecting and insp
 
 ## Build
 
-Open ios/VIctoryUnified/VIctoryUnifiediPad.xcodeproj in Xcode and select the VIctoryUnifiediPad scheme. The app target is iPad-only and currently has an iPadOS 16.0 deployment target. The GitHub Actions workflow at .github/workflows/ios-beta.yml builds the iPad Simulator app on a macOS runner and uploads a short-lived simulator artifact.
+Open ios/VIctoryUnified/VIctoryUnifiediPad.xcodeproj in Xcode and select the VIctoryUnifiediPad scheme. The app target is iPad-only and currently has an iPadOS 18.0 deployment target. The GitHub Actions workflow at .github/workflows/ios-beta.yml builds the iPad Simulator app on a macOS runner and uploads a short-lived simulator artifact.
 
 The simulator artifact is not an installable device IPA. A signed device archive requires a valid Apple development team and provisioning profile. No signing credentials are stored in this repository.
 
