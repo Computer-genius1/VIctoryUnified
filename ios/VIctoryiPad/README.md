@@ -1,34 +1,32 @@
-# VIctoryUnified iPadOS foundation
+# VIctoryUnified iPadOS beta foundation
 
-This directory contains the initial native iPadOS front end for selecting and inspecting a user-owned game-data folder.
+This directory contains the first native iPadOS app shell for selecting and inspecting a user-owned game-data folder.
 
-## Current beta-foundation scope
+## Beta 0.1 scope
 
-- Presents the native iPadOS Files folder picker.
-- Requests access only to the folder selected by the user.
-- Stores a security-scoped bookmark so the user can reopen the same folder later.
-- Inventories visible files and subfolders without copying or modifying them.
-- Reports file counts, folder counts, total size, file extensions, and items that could not be inspected.
-- Lets the user revoke the saved folder selection from inside the app.
+- Native iPadOS app target and shared Xcode scheme.
+- Native Files folder picker, limited to one user-selected directory.
+- Security-scoped folder access with a saved bookmark for restoration after relaunch.
+- Read-only inventory of visible files and subfolders, total size, extensions, and entries that could not be inspected.
+- A control to forget the selected folder and release its security-scoped access.
+- No game files are copied, modified, decrypted, or bundled.
 
-## Important compatibility limitation
+## Build
 
-The existing VIctoryUnified runtime is a Windows x64 project built around Windows APIs and Direct3D 12. These Swift files do not port that runtime to iPadOS, translate D3D12 to Metal, or execute Xbox console packages. Selecting a folder is not proof that its contents are supported or executable. Xbox console packages may also be encrypted or platform-specific.
+Open ios/VIctoryUnified/VIctoryUnifiediPad.xcodeproj in Xcode and select the VIctoryUnifiediPad scheme. The app target is iPad-only and currently has an iPadOS 16.0 deployment target. The GitHub Actions workflow at .github/workflows/ios-beta.yml builds the iPad Simulator app on a macOS runner and uploads a short-lived simulator artifact.
 
-The first iPad beta should be described as a folder-selection and compatibility-inspection prototype, not as a playable GTA VI build or a working Xbox emulator.
+The simulator artifact is not an installable device IPA. A signed device archive requires a valid Apple development team and provisioning profile. No signing credentials are stored in this repository.
 
-## Integration
+## Compatibility limitations
 
-Add Sources/FolderAccessStore.swift and Sources/FolderPickerView.swift to an iPadOS app target in Xcode, then use FolderPickerView() as the app's root view. The target must include the required SwiftUI and UniformTypeIdentifiers frameworks.
+The existing VIctoryUnified runtime is a Windows x64 project built around Windows APIs and Direct3D 12. The iPad app shell does not port that runtime to iPadOS, translate D3D12 to Metal, or execute Xbox console packages. Selecting a folder is not proof that its contents are supported or executable. Xbox console packages may also be encrypted or platform-specific.
 
-A complete Xcode project, signing configuration, device build, and IPA are not included yet. The Swift source has not been compiled or device-tested in this repository.
+This first beta is a folder-selection and compatibility-inspection prototype, not a playable GTA VI build or a working Xbox emulator. The current scan only inventories metadata; format validation and launch support are not implemented.
 
-## Build and validation status
+## Validation
 
-The repository's current .github/workflows/ci.yml runs Windows Rust Clippy and Rust tests only. It does not compile the iPadOS Swift sources. The latest run failed during Clippy in the existing victory-gpu Rust crate, before tests ran; that failure is separate from the iPadOS folder-picker code.
-
-Before distributing a beta, add an Xcode project and a macOS/iOS build workflow, compile with the deployment target selected for the supported iPad models, and test folder selection, bookmark restoration, permission renewal, cancellation, large directories, and unreadable files on a physical iPad.
+The new iPadOS workflow compiles the app for the iOS Simulator; it does not replace physical-device testing. Before distributing a beta, test folder selection, bookmark restoration, permission renewal, cancellation, large directories, and unreadable files on a supported physical iPad. The separate Windows Rust CI workflow may fail on Rust Clippy warnings in the existing victory-gpu crate; that workflow does not compile the Swift app.
 
 ## User-provided game files
 
-Users should select files they lawfully own. The app currently reads folder metadata only. It does not decrypt, modify, or launch game packages.
+Users should select only game files they are legally entitled to use. The app currently reads folder metadata only and does not decrypt, modify, or launch game packages.
