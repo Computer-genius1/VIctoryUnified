@@ -2,7 +2,7 @@
 
 This directory contains the first native iPadOS app shell for selecting and inspecting a user-owned game-data folder.
 
-## Beta 0.1 scope
+## Version 1.0 Beta 1 scope
 
 - Native iPadOS app target and shared Xcode scheme.
 - Native Files folder picker, limited to one user-selected directory.
@@ -16,9 +16,9 @@ This directory contains the first native iPadOS app shell for selecting and insp
 
 ## Build
 
-Open ios/VIctoryUnified/VIctoryUnifiediPad.xcodeproj in Xcode and select the VIctoryUnifiediPad scheme. The app target is iPad-only and currently has an iPadOS 18.0 deployment target. The GitHub Actions workflow at .github/workflows/ios-beta.yml builds the iPad Simulator app on a macOS runner and uploads a short-lived simulator artifact.
+Open ios/VIctoryUnified/VIctoryUnifiediPad.xcodeproj in Xcode and select the VIctoryUnifiediPad scheme. The app target is iPad-only and currently has an iPadOS 18.0 deployment target and reports version 1.0 (build 1). The GitHub Actions workflow at .github/workflows/ios-beta.yml builds the iPad Simulator app on a macOS runner and uploads a short-lived simulator artifact and an unsigned device IPA artifact. The unsigned IPA must be signed with a valid Apple development team and provisioning profile before it can be installed on an iPad.
 
-The simulator artifact is not an installable device IPA. A signed device archive requires a valid Apple development team and provisioning profile. No signing credentials are stored in this repository.
+The simulator ZIP is for simulator testing only. The device IPA is packaged from an iPadOS arm64 build with code signing disabled; it is unsigned and cannot be installed until signed with a valid Apple development team and provisioning profile. No signing credentials are stored in this repository.
 
 ## Compatibility limitations
 
