@@ -1,23 +1,34 @@
 # VIctoryUnified iPadOS foundation
 
-This directory contains the first native iPadOS UI layer for selecting a user-owned game-data folder.
+This directory contains the initial native iPadOS front end for selecting and inspecting a user-owned game-data folder.
 
-## Included
-- A SwiftUI screen that presents Apple’s native Files folder picker for a directory.
-- Security-scoped folder access with a saved bookmark so the selection can be restored after relaunch.
-- Recursive, read-only inventory of files, folders, total size, and file extensions.
-- No game files are copied into this repository or bundled with the app.
+## Current beta-foundation scope
 
-## Current scope and limitations
+- Presents the native iPadOS Files folder picker.
+- Requests access only to the folder selected by the user.
+- Stores a security-scoped bookmark so the user can reopen the same folder later.
+- Inventories visible files and subfolders without copying or modifying them.
+- Reports file counts, folder counts, total size, file extensions, and items that could not be inspected.
+- Lets the user revoke the saved folder selection from inside the app.
 
-This is source foundation code, not a complete Xcode app or a playable iPad port. The existing VIctoryUnified runtime is a Windows x64 Rust workspace. Its documented build requires Windows/MSVC, and the runtime targets Direct3D 12, Shader Model 6.6, and mesh shaders. iPadOS has a different platform and graphics stack. Selecting a folder is achievable, but it does not make Windows executables or Xbox console packages executable on iPad.
+## Important compatibility limitation
 
-The folder inventory deliberately does not claim that a file set is a valid or launchable game installation. A compatible iPad runtime, graphics backend, platform services, and supported game-file format must be established before launch can be implemented.
+The existing VIctoryUnified runtime is a Windows x64 project built around Windows APIs and Direct3D 12. These Swift files do not port that runtime to iPadOS, translate D3D12 to Metal, or execute Xbox console packages. Selecting a folder is not proof that its contents are supported or executable. Xbox console packages may also be encrypted or platform-specific.
+
+The first iPad beta should be described as a folder-selection and compatibility-inspection prototype, not as a playable GTA VI build or a working Xbox emulator.
 
 ## Integration
 
-Add the two Swift files under Sources to an iPadOS app target in Xcode. Use SwiftUI and set FolderPickerView as the root view. Choose the deployment target and signing settings when the Xcode project is created.
+Add Sources/FolderAccessStore.swift and Sources/FolderPickerView.swift to an iPadOS app target in Xcode, then use FolderPickerView() as the app's root view. The target must include the required SwiftUI and UniformTypeIdentifiers frameworks.
 
-## Apple platform APIs
+A complete Xcode project, signing configuration, device build, and IPA are not included yet. The Swift source has not been compiled or device-tested in this repository.
 
-The implementation uses SwiftUI fileImporter with the directory content type and security-scoped URLs. It follows Apple’s requirement to start and stop security-scoped access around file operations.
+## Build and validation status
+
+The repository's current .github/workflows/ci.yml runs Windows Rust Clippy and Rust tests only. It does not compile the iPadOS Swift sources. The latest run failed during Clippy in the existing victory-gpu Rust crate, before tests ran; that failure is separate from the iPadOS folder-picker code.
+
+Before distributing a beta, add an Xcode project and a macOS/iOS build workflow, compile with the deployment target selected for the supported iPad models, and test folder selection, bookmark restoration, permission renewal, cancellation, large directories, and unreadable files on a physical iPad.
+
+## User-provided game files
+
+Users should select files they lawfully own. The app currently reads folder metadata only. It does not decrypt, modify, or launch game packages.
