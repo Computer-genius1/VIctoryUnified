@@ -45,3 +45,33 @@ jobs:
           path: ${{ runner.temp }}/VIctoryUnified-iPad-Simulator.zip
           if-no-files-found: error
           retention-days: 7
+
+  build-device-unsigned-ipa:
+    runs-on: macos-15
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v5
+      - name: Show Xcode version
+        run: xcodebuild -version
+      - name: Build iPadOS device app (unsigned)
+        run: |
+          xcodebuild \
+            -project ios/VIctoryUnified/VIctoryUnifiediPad.xcodeproj \
+            -scheme VIctoryUnifiediPad \
+            -sdk iphoneos \
+            -configuration Release \
+            -derivedDataPath "$RUNNER_TEMP/VIctoryUnifiedDeviceDerivedData" \
+            CODE_SIGNING_ALLOWED=NO \
+            build
+      - name: Package unsigned IPA
+        run: |
+          mkdir -p "$RUNNER_TEMP/VIctoryUnifiedIPAPayload/Payload"
+          ditto "$RUNNER_TEMP/VIctoryUnifiedDeviceDerivedData/Build/Products/Release-iphoneos/VIctoryUnifiediPad.app" "$RUNNER_TEMP/VIctoryUnifiedIPAPayload/Payload/VIctoryUnifiediPad.app"
+          cd "$RUNNER_TEMP/VIctoryUnifiedIPAPayload"
+          /usr/bin/zip -qry "$RUNNER_TEMP/VIctoryUnified-iPadOS-1.0-beta1-unsigned.ipa" Payload
+      - uses: actions/upload-artifact@v4
+        with:
+          name: VIctoryUnified-iPadOS-1.0-beta1-unsigned-IPA
+          path: ${{ runner.temp }}/VIctoryUnified-iPadOS-1.0-beta1-unsigned.ipa
+          if-no-files-found: error
+          retention-days: 7
