@@ -1,19 +1,20 @@
 import Foundation
 import Combine
 
-/// Owns the user-selected game-data folder and its security-scoped access.
-/// This is an iPadOS front-end foundation; it does not execute game binaries.
-@MainActor
-final class FolderAccessStore: ObservableObject {
-    struct ScanSummary {
+/// A sendable summary of a read-only directory inventory.
+struct FolderScanSummary: Sendable {
         let fileCount: Int
         let directoryCount: Int
         let totalBytes: Int64
         let extensions: [String: Int]
-    }
+}
 
+/// Owns the user-selected game-data folder and its security-scoped access.
+/// This is an iPadOS front-end foundation; it does not execute game binaries.
+@MainActor
+final class FolderAccessStore: ObservableObject {
     @Published private(set) var folderName: String?
-    @Published private(set) var scanSummary: ScanSummary?
+    @Published private(set) var scanSummary: FolderScanSummary?
     @Published private(set) var statusMessage = "Choose a folder containing your game files."
     @Published private(set) var isScanning = false
 
@@ -82,14 +83,14 @@ final class FolderAccessStore: ObservableObject {
         }
     }
 
-    nonisolated private static func enumerateFolder(_ url: URL) -> ScanSummary {
+    nonisolated private static func enumerateFolder(_ url: URL) -> FolderScanSummary {
         var fileCount = 0
         var directoryCount = 0
         var totalBytes: Int64 = 0
         var extensions: [String: Int] = [:]
         let keys: [URLResourceKey] = [.isDirectoryKey, .fileSizeKey]
         guard let enumerator = FileManager.default.enumerator(at: url, includingPropertiesForKeys: keys, options: [.skipsHiddenFiles], errorHandler: { _, _ in true }) else {
-            return ScanSummary(fileCount: 0, directoryCount: 0, totalBytes: 0, extensions: [:])
+            return FolderScanSummary(fileCount: 0, directoryCount: 0, totalBytes: 0, extensions: [:])
         }
         for case let fileURL as URL in enumerator {
             guard let values = try? fileURL.resourceValues(forKeys: Set(keys)) else { continue }
@@ -107,5 +108,4 @@ final class FolderAccessStore: ObservableObject {
         activeFolderURL = nil
     }
 
-    deinit { activeFolderURL?.stopAccessingSecurityScopedResource() }
 }
