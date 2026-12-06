@@ -1,0 +1,111 @@
+import Foundation
+import Combine
+
+/// Owns the user-selected game-data folder and its security-scoped access.
+/// This is an iPadOS front-end foundation; it does not execute game binaries.
+@MainActor
+final class FolderAccessStore: ObservableObject {
+    struct ScanSummary {
+        let fileCount: Int
+        let directoryCount: Int
+        let totalBytes: Int64
+        let extensions: [String: Int]
+    }
+
+    @Published private(set) var folderName: String?
+    @Published private(set) var scanSummary: ScanSummary?
+    @Published private(set) var statusMessage = "Choose a folder containing your game files."
+    @Published private(set) var isScanning = false
+
+    private let bookmarkKey = "VIctoryUnified.selectedGameFolderBookmark"
+    private var activeFolderURL: URL?
+
+    func selectFolder(_ url: URL) {
+        releaseCurrentFolder()
+        guard url.startAccessingSecurityScopedResource() else {
+            statusMessage = "iPadOS did not grant access. Choose the folder again in Files."
+            return
+        }
+        do {
+            let bookmark = try url.bookmarkData(options: [], includingResourceValuesForKeys: nil, relativeTo: nil)
+            UserDefaults.standard.set(bookmark, forKey: bookmarkKey)
+            activeFolderURL = url
+            folderName = url.lastPathComponent
+            scanSummary = nil
+            scanFolder(url)
+        } catch {
+            url.stopAccessingSecurityScopedResource()
+            statusMessage = "Could not save folder access: \\(error.localizedDescription)"
+        }
+    }
+
+    func restorePreviousFolder() {
+        guard let bookmark = UserDefaults.standard.data(forKey: bookmarkKey) else { return }
+        do {
+            var isStale = false
+            let url = try URL(resolvingBookmarkData: bookmark, options: [], relativeTo: nil, bookmarkDataIsStale: &isStale)
+            guard url.startAccessingSecurityScopedResource() else {
+                statusMessage = "Folder permission needs renewal. Choose the folder again."
+                return
+            }
+            activeFolderURL = url
+            folderName = url.lastPathComponent
+            if isStale {
+                let refreshed = try url.bookmarkData(options: [], includingResourceValuesForKeys: nil, relativeTo: nil)
+                UserDefaults.standard.set(refreshed, forKey: bookmarkKey)
+            }
+            scanFolder(url)
+        } catch {
+            statusMessage = "The saved folder is unavailable. Choose it again in Files."
+        }
+    }
+
+    func forgetFolder() {
+        releaseCurrentFolder()
+        UserDefaults.standard.removeObject(forKey: bookmarkKey)
+        folderName = nil
+        scanSummary = nil
+        statusMessage = "Folder access removed. Choose a folder to begin."
+    }
+
+    private func scanFolder(_ url: URL) {
+        isScanning = true
+        statusMessage = "Scanning the selected folder…"
+        Task.detached(priority: .userInitiated) { [weak self] in
+            let summary = Self.enumerateFolder(url)
+            await MainActor.run {
+                guard let self else { return }
+                self.scanSummary = summary
+                self.isScanning = false
+                self.statusMessage = "Folder scan complete. Game-format validation is not implemented yet."
+            }
+        }
+    }
+
+    nonisolated private static func enumerateFolder(_ url: URL) -> ScanSummary {
+        var fileCount = 0
+        var directoryCount = 0
+        var totalBytes: Int64 = 0
+        var extensions: [String: Int] = [:]
+        let keys: [URLResourceKey] = [.isDirectoryKey, .fileSizeKey]
+        guard let enumerator = FileManager.default.enumerator(at: url, includingPropertiesForKeys: keys, options: [.skipsHiddenFiles], errorHandler: { _, _ in true }) else {
+            return ScanSummary(fileCount: 0, directoryCount: 0, totalBytes: 0, extensions: [:])
+        }
+        for case let fileURL as URL in enumerator {
+            guard let values = try? fileURL.resourceValues(forKeys: Set(keys)) else { continue }
+            if values.isDirectory == true { directoryCount += 1; continue }
+            fileCount += 1
+            totalBytes += Int64(values.fileSize ?? 0)
+            let ext = fileURL.pathExtension.lowercased()
+            if !ext.isEmpty { extensions[ext, default: 0] += 1 }
+        }
+        return ScanSummary(fileCount: fileCount, directoryCount: directoryCount, totalBytes: totalBytes, extensions: extensions)
+    }
+
+    private func releaseCurrentFolder() {
+        activeFolderURL?.stopAccessingSecurityScopedResource()
+        activeFolderURL = nil
+    }
+
+    deinit { activeFolderURL?.stopAccessingSecurityScopedResource() }
+}
