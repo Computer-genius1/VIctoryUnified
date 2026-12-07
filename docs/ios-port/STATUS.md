@@ -15,8 +15,9 @@ does not execute Xbox games.
 - `victory-core` and portions of the formats/metadata crates are ordinary
   Rust code, subject to their own target checks.
 - `victory-cpu` now contains a platform-independent, testable interpreter
-  slice for NOP, MOV r64/immediate, ADD RAX/immediate, short JMP, RET, and
-  INT3. It deliberately rejects all other instructions.
+  slice for NOP, MOV r64/immediate, ADD EAX/RAX immediate, XOR EAX/RAX, short and
+  near JMP, short JZ/JNZ, RET, and INT3. It deliberately rejects unsupported
+  instructions and encodings.
 
 ### What prevents a game boot on iPad
 
@@ -44,7 +45,7 @@ does not execute Xbox games.
 | Milestone | Deliverable | Acceptance test |
 |---|---|---|
 | A. Portable foundation | Platform-independent PE parsing/preparation and CI target checks | iOS simulator target compiles the portable loader crates |
-| B. ARM64 execution research/prototype | Documented execution strategy plus a portable interpreter slice | Unit tests pass on host and iOS Simulator; expand toward a meaningful x86-64 conformance corpus |
+| B. ARM64 execution research/prototype | Documented execution strategy plus a portable interpreter slice | Host unit tests and iOS Simulator ARM64 compilation pass; expand toward a meaningful x86-64 conformance corpus |
 | C. Native image loader | ARM64 host image mapping, relocations, TLS, unwind and thread model | Purpose-built test PE loads and calls a test export |
 | D. HLE platform layer | Explicit host-service interfaces and iPad implementations | HLE service tests pass without Windows imports |
 | E. Metal backend | Metal implementation of the required GPU abstraction | GPU conformance tests pass on physical Apple silicon |
@@ -53,7 +54,7 @@ does not execute Xbox games.
 ## Scope and honest status
 
 Milestone A's portable loader check passes. Milestone B has started with a
-small interpreter prototype, but it is not a complete x86-64 implementation.
+small interpreter prototype. It currently covers a narrow subset of integer arithmetic and control flow (immediate MOV, accumulator ADD, accumulator XOR, NOP, short/near unconditional jumps, short JZ/JNZ, RET, and INT3), but it is not a complete x86-64 implementation.
 A successful cross-check or a handful of instruction tests is not evidence of
 a working Xbox CPU, Metal renderer, or game compatibility. No claim of game boot or playable support should be
 made until milestone F's acceptance test passes.
