@@ -37,9 +37,9 @@ jobs:
       - name: Add iOS Simulator target
         run: rustup target add aarch64-apple-ios-sim
       - uses: Swatinem/rust-cache@v2
-      - name: Check portable PE, loader, and CPU crates
-        run: cargo check --locked --target aarch64-apple-ios-sim -p victory-pe -p victory-loader -p victory-cpu
-      - name: Compile CPU tests for iOS Simulator ARM64
-        run: cargo check --locked --tests --target aarch64-apple-ios-sim -p victory-cpu
-      - name: Run CPU interpreter unit tests on the macOS host
-        run: cargo test --locked -p victory-cpu
+      - name: Check portable PE, loader, CPU, and guest-memory crates
+        run: cargo check --locked --target aarch64-apple-ios-sim -p victory-pe -p victory-loader -p victory-cpu -p victory-memory
+      - name: Compile CPU and guest-memory tests for iOS Simulator ARM64
+        run: cargo check --locked --tests --target aarch64-apple-ios-sim -p victory-cpu -p victory-memory
+      - name: Run portable CPU and guest-memory unit tests on the macOS host
+        run: cargo test --locked -p victory-cpu -p victory-memory
