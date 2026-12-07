@@ -1,0 +1,124 @@
+//! Portable PE32+ image mapping for the iPadOS guest address space.
+//! Creates bounded guest memory only; it never executes guest code or TLS callbacks.
+use victory_memory::{GuestAddress, GuestMemory, MemoryPermissions};
+use victory_pe::{layout::{self, dir}, ExportInfo, ImageInfo, ImportSymbol, PeError};
+
+#[derive(Debug, thiserror::Error)]
+pub enum GuestImageError {
+    #[error(transparent)] Pe(#[from] PeError),
+    #[error(transparent)] Memory(#[from] victory_memory::MemoryError),
+    #[error("malformed PE image: {0}")] Malformed(&'static str),
+    #[error("unsupported base relocation type {0}")] UnsupportedRelocation(u16),
+    #[error("image requires relocation but has no relocation table")] RelocationsMissing,
+    #[error("import resolver failed for {module}!{symbol}")] ImportUnresolved { module: String, symbol: String },
+    #[error("guest address arithmetic overflow")] AddressOverflow,
+}
+
+/// Returns guest virtual addresses, never host pointers.
+pub trait GuestImportResolver {
+    fn resolve(&self, module: &str, symbol: &ImportSymbol) -> Option<u64>;
+}
+
+#[derive(Debug, Clone)]
+pub struct GuestImage {
+    pub base: GuestAddress,
+    pub entry_point: Option<GuestAddress>,
+    pub exports: Vec<ExportInfo>,
+    /// Metadata only. TLS callbacks are deliberately not invoked.
+    pub tls_callbacks: Vec<GuestAddress>,
+    pub info: ImageInfo,
+    pub memory: GuestMemory,
+}
+
+/// Maps a PE32+ image, applies DIR64 relocations and binds normal/delay imports.
+/// Guest execution and Windows/Xbox API emulation are separate future work.
+pub fn map_image(file: &[u8], base: GuestAddress, resolver: &impl GuestImportResolver) -> Result<GuestImage, GuestImageError> {
+    let info = ImageInfo::parse(file)?;
+    let size = usize::try_from(info.size_of_image).map_err(|_| GuestImageError::AddressOverflow)?;
+    let opt = layout::optional_header_offset(file).ok_or(GuestImageError::Malformed("optional header missing"))?;
+    let headers_size = layout::read_u32(file, opt + 60).ok_or(GuestImageError::Malformed("SizeOfHeaders missing"))? as usize;
+    if headers_size > size || headers_size > file.len() { return Err(GuestImageError::Malformed("headers exceed image bounds")); }
+    let mut memory = GuestMemory::new();
+    memory.map_zeroed(base, size, MemoryPermissions::READ_WRITE)?;
+    memory.write(base, &file[..headers_size])?;
+
+    for section in &info.sections {
+        let virtual_len = section.virtual_size.max(section.file_size);
+        let start = section.rva as usize;
+        let end = start.checked_add(virtual_len as usize).ok_or(GuestImageError::AddressOverflow)?;
+        if end > size { return Err(GuestImageError::Malformed("section exceeds SizeOfImage")); }
+        let raw_start = section.file_offset as usize;
+        let raw_end = raw_start.checked_add(section.file_size as usize).ok_or(GuestImageError::AddressOverflow)?;
+        if raw_end > file.len() { return Err(GuestImageError::Malformed("section raw data exceeds file")); }
+        if section.file_size != 0 {
+            let address = GuestAddress(base.0.checked_add(section.rva as u64).ok_or(GuestImageError::AddressOverflow)?);
+            memory.write(address, &file[raw_start..raw_end])?;
+        }
+    }
+
+    apply_relocations(file, &info, base, &mut memory)?;
+    bind_imports(&info, &info.imports, base, &mut memory, resolver)?;
+    bind_imports(&info, &info.delay_imports, base, &mut memory, resolver)?;
+    let entry_point = if info.entry_rva == 0 { None } else {
+        Some(GuestAddress(base.0.checked_add(info.entry_rva as u64).ok_or(GuestImageError::AddressOverflow)?))
+    };
+    let tls_callbacks = info.tls.as_ref().map(|tls| tls.callback_rvas.iter()
+        .filter_map(|rva| base.0.checked_add(*rva as u64).map(GuestAddress)).collect()).unwrap_or_default();
+    Ok(GuestImage { base, entry_point, exports: info.exports.clone(), tls_callbacks, info, memory })
+}
+
+fn bind_imports(info: &ImageInfo, modules: &[victory_pe::ImportModule], base: GuestAddress,
+    memory: &mut GuestMemory, resolver: &impl GuestImportResolver) -> Result<(), GuestImageError> {
+    for module in modules {
+        for entry in &module.entries {
+            let value = resolver.resolve(&module.dll, &entry.symbol).ok_or_else(|| GuestImageError::ImportUnresolved {
+                module: module.dll.clone(), symbol: entry.symbol.to_string()
+            })?;
+            if entry.iat_slot_rva.checked_add(8).is_none_or(|end| end > info.size_of_image) {
+                return Err(GuestImageError::Malformed("IAT slot outside image"));
+            }
+            let address = GuestAddress(base.0.checked_add(entry.iat_slot_rva as u64).ok_or(GuestImageError::AddressOverflow)?);
+            memory.write_u64_le(address, value)?;
+        }
+    }
+    Ok(())
+}
+
+fn apply_relocations(file: &[u8], info: &ImageInfo, base: GuestAddress, memory: &mut GuestMemory) -> Result<(), GuestImageError> {
+    let delta = i128::from(base.0) - i128::from(info.image_base);
+    if delta == 0 { return Ok(()); }
+    let directory = layout::data_directory_offset(file, dir::BASERELOC).ok_or(GuestImageError::RelocationsMissing)?;
+    let rva = layout::read_u32(file, directory).ok_or(GuestImageError::Malformed("relocation RVA missing"))?;
+    let size = layout::read_u32(file, directory + 4).ok_or(GuestImageError::Malformed("relocation size missing"))? as usize;
+    let start = info.rva_to_file_offset(rva).ok_or(GuestImageError::Malformed("relocation table is not file-backed"))? as usize;
+    let end = start.checked_add(size).filter(|end| *end <= file.len()).ok_or(GuestImageError::Malformed("relocation table exceeds file"))?;
+    let mut at = start;
+    while at < end {
+        if at + 8 > end { return Err(GuestImageError::Malformed("truncated relocation block")); }
+        let page = layout::read_u32(file, at).ok_or(GuestImageError::Malformed("bad relocation page"))?;
+        let block_size = layout::read_u32(file, at + 4).ok_or(GuestImageError::Malformed("bad relocation block size"))? as usize;
+        if block_size < 8 || block_size % 2 != 0 || at.checked_add(block_size).is_none_or(|v| v > end) {
+            return Err(GuestImageError::Malformed("invalid relocation block size"));
+        }
+        for pos in (at + 8..at + block_size).step_by(2) {
+            let raw = u16::from_le_bytes([file[pos], file[pos + 1]]);
+            let kind = raw >> 12;
+            let target = page.checked_add(u32::from(raw & 0x0fff)).ok_or(GuestImageError::AddressOverflow)?;
+            match kind {
+                0 => {},
+                10 => {
+                    if target.checked_add(8).is_none_or(|v| v > info.size_of_image) {
+                        return Err(GuestImageError::Malformed("DIR64 target outside image"));
+                    }
+                    let address = GuestAddress(base.0.checked_add(target as u64).ok_or(GuestImageError::AddressOverflow)?);
+                    let old = memory.read_u64_le(address)?;
+                    let value = u64::try_from(i128::from(old) + delta).map_err(|_| GuestImageError::AddressOverflow)?;
+                    memory.write_u64_le(address, value)?;
+                },
+                other => return Err(GuestImageError::UnsupportedRelocation(other)),
+            }
+        }
+        at += block_size;
+    }
+    Ok(())
+}
