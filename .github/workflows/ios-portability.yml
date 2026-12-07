@@ -40,6 +40,6 @@ jobs:
       - name: Check portable PE, loader, CPU, and guest-memory crates
         run: cargo check --locked --target aarch64-apple-ios-sim -p victory-pe -p victory-loader -p victory-cpu -p victory-memory
       - name: Compile CPU and guest-memory tests for iOS Simulator ARM64
-        run: cargo check --locked --tests --target aarch64-apple-ios-sim -p victory-cpu -p victory-memory
+        run: cargo check --locked --tests --target aarch64-apple-ios-sim -p victory-loader -p victory-cpu -p victory-memory
       - name: Run portable CPU and guest-memory unit tests on the macOS host
         run: cargo test --locked -p victory-cpu -p victory-memory
