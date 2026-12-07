@@ -3772,6 +3772,7 @@ dependencies = [
  "thiserror 2.0.21",
  "tracing",
  "victory-core",
+ "victory-memory",
  "victory-pe",
  "windows-sys 0.61.2",
 ]
