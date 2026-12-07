@@ -3756,6 +3756,13 @@ dependencies = [
 ]
 
 [[package]]
+name = "victory-cpu"
+version = "5.0.2"
+dependencies = [
+ "thiserror 2.0.21",
+]
+
+[[package]]
 name = "victory-loader"
 version = "5.0.2"
 dependencies = [
