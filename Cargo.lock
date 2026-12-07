@@ -3697,6 +3697,13 @@ dependencies = [
 ]
 
 [[package]]
+name = "victory-cpu"
+version = "5.0.2"
+dependencies = [
+ "thiserror 2.0.21",
+]
+
+[[package]]
 name = "victory-formats"
 version = "5.0.2"
 
@@ -3753,13 +3760,6 @@ dependencies = [
  "toml",
  "windows-sys 0.61.2",
  "zip",
-]
-
-[[package]]
-name = "victory-cpu"
-version = "5.0.2"
-dependencies = [
- "thiserror 2.0.21",
 ]
 
 [[package]]
