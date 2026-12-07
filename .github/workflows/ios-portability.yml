@@ -39,5 +39,7 @@ jobs:
       - uses: Swatinem/rust-cache@v2
       - name: Check portable PE, loader, and CPU crates
         run: cargo check --locked --target aarch64-apple-ios-sim -p victory-pe -p victory-loader -p victory-cpu
-      - name: Test portable CPU interpreter
-        run: cargo test --locked --target aarch64-apple-ios-sim -p victory-cpu
+      - name: Compile CPU tests for iOS Simulator ARM64
+        run: cargo check --locked --tests --target aarch64-apple-ios-sim -p victory-cpu
+      - name: Run CPU interpreter unit tests on the macOS host
+        run: cargo test --locked -p victory-cpu
