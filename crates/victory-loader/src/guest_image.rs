@@ -42,11 +42,16 @@ pub fn map_image(file: &[u8], base: GuestAddress, resolver: &impl GuestImportRes
     memory.map_zeroed(base, size, MemoryPermissions::READ_WRITE)?;
     memory.write(base, &file[..headers_size])?;
 
+    let mut section_ranges = Vec::with_capacity(info.sections.len());
     for section in &info.sections {
         let virtual_len = section.virtual_size.max(section.file_size);
         let start = section.rva as usize;
         let end = start.checked_add(virtual_len as usize).ok_or(GuestImageError::AddressOverflow)?;
         if end > size { return Err(GuestImageError::Malformed("section exceeds SizeOfImage")); }
+        if virtual_len != 0 {
+            if start < headers_size { return Err(GuestImageError::Malformed("section overlaps PE headers")); }
+            section_ranges.push((start, end));
+        }
         let raw_start = section.file_offset as usize;
         let raw_end = raw_start.checked_add(section.file_size as usize).ok_or(GuestImageError::AddressOverflow)?;
         if raw_end > file.len() { return Err(GuestImageError::Malformed("section raw data exceeds file")); }
@@ -54,6 +59,10 @@ pub fn map_image(file: &[u8], base: GuestAddress, resolver: &impl GuestImportRes
             let address = GuestAddress(base.0.checked_add(section.rva as u64).ok_or(GuestImageError::AddressOverflow)?);
             memory.write(address, &file[raw_start..raw_end])?;
         }
+    }
+    section_ranges.sort_unstable_by_key(|range| range.0);
+    if section_ranges.windows(2).any(|pair| pair[0].1 > pair[1].0) {
+        return Err(GuestImageError::Malformed("virtual sections overlap"));
     }
 
     apply_relocations(file, &info, base, &mut memory)?;
