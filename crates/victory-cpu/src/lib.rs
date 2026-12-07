@@ -73,6 +73,22 @@ impl CpuState {
         self.registers[register as usize] = value;
     }
 
+    /// Execute at most `instruction_budget` instructions.
+    ///
+    /// The budget is mandatory so malformed guest control flow cannot trap the
+    /// host in an unbounded interpreter loop. RIP remains relative to `code`.
+    pub fn run(&mut self, code: &[u8], instruction_budget: u64) -> Result<RunOutcome, CpuError> {
+        let mut executed = 0;
+        while executed < instruction_budget {
+            match self.step(code)? {
+                StepOutcome::Executed { .. } => executed += 1,
+                StepOutcome::Returned => return Ok(RunOutcome { executed, stop: StopReason::Returned }),
+                StepOutcome::Breakpoint => return Ok(RunOutcome { executed, stop: StopReason::Breakpoint }),
+            }
+        }
+        Ok(RunOutcome { executed, stop: StopReason::InstructionBudgetExhausted })
+    }
+
     /// Execute one instruction from a bounded byte slice.
     pub fn step(&mut self, code: &[u8]) -> Result<StepOutcome, CpuError> {
         let start = usize::try_from(self.rip).map_err(|_| CpuError::InstructionPointerOutOfRange)?;
@@ -153,6 +169,19 @@ pub enum StepOutcome {
     Executed { instruction: Instruction, length: usize },
     Returned,
     Breakpoint,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum StopReason {
+    Returned,
+    Breakpoint,
+    InstructionBudgetExhausted,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct RunOutcome {
+    pub executed: u64,
+    pub stop: StopReason,
 }
 
 pub fn decode(bytes: &[u8]) -> Result<(Instruction, usize), CpuError> {
@@ -285,6 +314,22 @@ mod tests {
         assert_eq!(decode(&[0xEB]), Err(CpuError::TruncatedInstruction));
         assert_eq!(decode(&[]), Err(CpuError::TruncatedInstruction));
         assert_eq!(decode(&[0x48, 0xB8]), Err(CpuError::TruncatedInstruction));
+    }
+
+    #[test]
+    fn run_respects_instruction_budget_for_loops() {
+        let mut cpu = CpuState::default();
+        let outcome = cpu.run(&[0xEB, 0xFE], 12).unwrap();
+        assert_eq!(outcome, RunOutcome { executed: 12, stop: StopReason::InstructionBudgetExhausted });
+        assert_eq!(cpu.rip, 0);
+    }
+
+    #[test]
+    fn run_stops_on_return_and_counts_completed_instructions() {
+        let mut cpu = CpuState::default();
+        let outcome = cpu.run(&[0x90, 0x90, 0xC3], 10).unwrap();
+        assert_eq!(outcome, RunOutcome { executed: 2, stop: StopReason::Returned });
+        assert_eq!(cpu.rip, 2);
     }
 
     #[test]
