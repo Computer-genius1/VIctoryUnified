@@ -21,13 +21,15 @@ struct PlayableCityDemoView: View {
                             .foregroundStyle(.white.opacity(0.72))
                     }
                     Spacer()
-                    VStack(alignment: .trailing, spacing: 4) {
+                    VStack(alignment: .trailing, spacing: 7) {
                         Text("STORY MODE")
                             .font(.system(size: 10, weight: .heavy, design: .rounded))
                             .tracking(1.6)
                         Text(game.isDriving ? "IN VEHICLE" : "ON FOOT")
                             .font(.system(size: 10, weight: .bold, design: .monospaced))
                             .foregroundStyle(.white.opacity(0.72))
+                        RadarMapView(player: game.radarPlayer, target: game.radarTarget)
+                            .frame(width: 104, height: 104)
                     }
                 }
                 .foregroundStyle(.white)
@@ -167,6 +169,8 @@ private final class CityDemoController: ObservableObject {
     private var chapterStep: ChapterStep = .meetMechanic
 
     @Published private(set) var isDriving = false
+    @Published private(set) var radarPlayer = CGPoint(x: 0.5, y: 0.5)
+    @Published private(set) var radarTarget = CGPoint(x: 0.5, y: 0.5)
     @Published private(set) var missionTitle = "CHAPTER 01 · FIRST LIGHT"
     @Published private(set) var objective = "Find Nico by the marina. He said he has a way out."
     @Published private(set) var missionProgress = "01 / 03"
@@ -277,6 +281,21 @@ private final class CityDemoController: ObservableObject {
         let target = activeActor.position
         camera.position = SCNVector3(target.x, target.y + 8.2, target.z + 13.5)
         camera.look(at: SCNVector3(target.x, target.y + 0.7, target.z))
+        updateRadar()
+    }
+
+    private func updateRadar() {
+        func normalized(_ value: Float) -> CGFloat {
+            CGFloat(min(1, max(0, (value + 75) / 150)))
+        }
+        radarPlayer = CGPoint(x: normalized(activeActor.position.x), y: normalized(activeActor.position.z))
+        let destination: SCNVector3
+        switch chapterStep {
+        case .meetMechanic: destination = mechanicPosition
+        case .getCar: destination = carPosition
+        case .reachSafehouse, .complete: destination = safehousePosition
+        }
+        radarTarget = CGPoint(x: normalized(destination.x), y: normalized(destination.z))
     }
 
     private func buildWorld() {
@@ -501,6 +520,50 @@ private final class CityDemoController: ObservableObject {
         unit.geometry?.firstMaterial?.diffuse.contents = UIColor(white: 0.32, alpha: 1)
         unit.position = SCNVector3(Float((seed % 3) - 1), Float(height / 2 + 0.4), Float((seed % 2) - 1))
         building.addChildNode(unit)
+    }
+}
+
+private struct RadarMapView: View {
+    let player: CGPoint
+    let target: CGPoint
+
+    var body: some View {
+        Canvas { context, size in
+            let bounds = CGRect(origin: .zero, size: size)
+            context.fill(Path(roundedRect: bounds, cornerRadius: 12), with: .color(.black.opacity(0.62)))
+
+            var streets = Path()
+            for fraction in [0.18, 0.38, 0.62, 0.82] {
+                let x = size.width * fraction
+                let y = size.height * fraction
+                streets.move(to: CGPoint(x: x, y: 0))
+                streets.addLine(to: CGPoint(x: x, y: size.height))
+                streets.move(to: CGPoint(x: 0, y: y))
+                streets.addLine(to: CGPoint(x: size.width, y: y))
+            }
+            context.stroke(streets, with: .color(.white.opacity(0.20)), lineWidth: 3)
+
+            var coast = Path()
+            coast.move(to: CGPoint(x: size.width * 0.91, y: 0))
+            coast.addLine(to: CGPoint(x: size.width * 0.91, y: size.height))
+            context.stroke(coast, with: .color(Color(red: 0.22, green: 0.68, blue: 0.82)), lineWidth: 5)
+
+            let goal = CGPoint(x: target.x * size.width, y: target.y * size.height)
+            let playerPoint = CGPoint(x: player.x * size.width, y: player.y * size.height)
+            let marker = CGRect(x: goal.x - 5, y: goal.y - 5, width: 10, height: 10)
+            context.fill(Path(ellipseIn: marker), with: .color(Color(red: 1, green: 0.76, blue: 0.28)))
+            let playerMarker = CGRect(x: playerPoint.x - 4, y: playerPoint.y - 4, width: 8, height: 8)
+            context.fill(Path(ellipseIn: playerMarker), with: .color(.cyan))
+            context.stroke(Path(roundedRect: bounds, cornerRadius: 12), with: .color(.white.opacity(0.35)), lineWidth: 1)
+        }
+        .clipShape(RoundedRectangle(cornerRadius: 12))
+        .overlay(alignment: .bottomLeading) {
+            Text("N")
+                .font(.system(size: 8, weight: .black, design: .rounded))
+                .foregroundStyle(.white.opacity(0.85))
+                .padding(5)
+        }
+        .accessibilityLabel("Mini map showing your position and mission destination")
     }
 }
 
