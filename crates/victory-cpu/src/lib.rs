@@ -282,6 +282,7 @@ mod tests {
         assert!(!cpu.carry_flag);
         assert!(!cpu.overflow_flag);
         cpu.set_register(Register::Rax, u64::MAX);
+        cpu.rip = 0;
         cpu.step(&[0x48, 0x31, 0xC0]).unwrap();
         assert_eq!(cpu.register(Register::Rax), 0);
     }
