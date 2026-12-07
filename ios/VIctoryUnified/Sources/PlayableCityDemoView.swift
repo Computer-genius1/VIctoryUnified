@@ -151,7 +151,7 @@ private struct CitySceneView: UIViewRepresentable {
 
 @MainActor
 private final class CityDemoController: ObservableObject {
-    enum ChapterStep {
+    enum ChapterStep: Equatable {
         case meetMechanic
         case getCar
         case reachSafehouse
