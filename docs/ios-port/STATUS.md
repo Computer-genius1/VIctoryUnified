@@ -1,6 +1,6 @@
 # iPadOS / ARM64 port: engineering status
 
-## Current milestone: portable loader foundation
+## Current milestone: ARM64 execution prototype (milestone B in progress)
 
 This document tracks the real compatibility-runtime port. The iPad SwiftUI
 application is a file-access/launcher shell; it is not an Xbox emulator and
@@ -14,13 +14,16 @@ does not execute Xbox games.
 - `victory-loader::resolve` provides portable import-resolution data types.
 - `victory-core` and portions of the formats/metadata crates are ordinary
   Rust code, subject to their own target checks.
+- `victory-cpu` now contains a platform-independent, testable interpreter
+  slice for NOP, MOV r64/immediate, ADD RAX/immediate, short JMP, RET, and
+  INT3. It deliberately rejects all other instructions.
 
 ### What prevents a game boot on iPad
 
 1. **CPU execution:** Xbox Series titles contain x86-64 machine code; iPad
    hardware is ARM64. The Windows runtime currently executes title code
-   natively. An ARM64 dynamic binary translator (or equivalent execution
-   engine) does not exist in this repository.
+   natively. An ARM64 dynamic binary translator does not exist yet. The new interpreter
+   is only a tiny correctness prototype, not enough to boot any commercial title.
 2. **Executable memory and code signing:** iPadOS restricts writable /
    executable memory and runtime-generated code. A viable design must be
    validated against Apple's platform rules and the intended distribution
@@ -41,7 +44,7 @@ does not execute Xbox games.
 | Milestone | Deliverable | Acceptance test |
 |---|---|---|
 | A. Portable foundation | Platform-independent PE parsing/preparation and CI target checks | iOS simulator target compiles the portable loader crates |
-| B. ARM64 execution research | Written execution design and a legal, supported execution strategy | Tiny x86-64 conformance corpus passes on supported iPadOS hardware |
+| B. ARM64 execution research/prototype | Documented execution strategy plus a portable interpreter slice | Unit tests pass on host and iOS Simulator; expand toward a meaningful x86-64 conformance corpus |
 | C. Native image loader | ARM64 host image mapping, relocations, TLS, unwind and thread model | Purpose-built test PE loads and calls a test export |
 | D. HLE platform layer | Explicit host-service interfaces and iPad implementations | HLE service tests pass without Windows imports |
 | E. Metal backend | Metal implementation of the required GPU abstraction | GPU conformance tests pass on physical Apple silicon |
@@ -49,9 +52,10 @@ does not execute Xbox games.
 
 ## Scope and honest status
 
-Milestone A is the only milestone this change starts. A successful Rust
-cross-check is not evidence of x86-64 execution, a working Metal renderer,
-or game compatibility. No claim of game boot or playable support should be
+Milestone A's portable loader check passes. Milestone B has started with a
+small interpreter prototype, but it is not a complete x86-64 implementation.
+A successful cross-check or a handful of instruction tests is not evidence of
+a working Xbox CPU, Metal renderer, or game compatibility. No claim of game boot or playable support should be
 made until milestone F's acceptance test passes.
 
 The first title used for bring-up must be legally obtained and technically
