@@ -54,7 +54,7 @@ does not execute Xbox games.
 ## Scope and honest status
 
 Milestone A's portable loader check passes. Milestone B has started with a
-small interpreter prototype. It currently covers a narrow subset of integer arithmetic and control flow (immediate MOV, accumulator ADD, accumulator XOR, NOP, short/near unconditional jumps, short JZ/JNZ, RET, and INT3), but it is not a complete x86-64 implementation.
+small interpreter prototype with a bounded run loop and explicit stop reasons. It currently covers a narrow subset of integer arithmetic and control flow (immediate MOV, accumulator ADD, accumulator XOR, NOP, short/near unconditional jumps, short JZ/JNZ, RET, and INT3), but it is not a complete x86-64 implementation.
 A successful cross-check or a handful of instruction tests is not evidence of
 a working Xbox CPU, Metal renderer, or game compatibility. No claim of game boot or playable support should be
 made until milestone F's acceptance test passes.
