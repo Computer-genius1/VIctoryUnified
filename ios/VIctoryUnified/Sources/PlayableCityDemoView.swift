@@ -273,14 +273,14 @@ private final class CityDemoController: ObservableObject {
         guard let rawStep = defaults.string(forKey: "victory.city.chapter") else { return }
         chapterStep = ChapterStep(rawValue: rawStep) ?? .meetMechanic
         player.position = SCNVector3(
-            defaults.double(forKey: "victory.city.player.x"),
+            Float(defaults.double(forKey: "victory.city.player.x")),
             0,
-            defaults.double(forKey: "victory.city.player.z")
+            Float(defaults.double(forKey: "victory.city.player.z"))
         )
         vehicle.position = SCNVector3(
-            defaults.double(forKey: "victory.city.car.x"),
+            Float(defaults.double(forKey: "victory.city.car.x")),
             0.55,
-            defaults.double(forKey: "victory.city.car.z")
+            Float(defaults.double(forKey: "victory.city.car.z"))
         )
         isInVehicle = defaults.bool(forKey: "victory.city.inVehicle")
         isDriving = isInVehicle
