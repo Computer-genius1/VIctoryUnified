@@ -214,8 +214,32 @@ struct FolderPickerView: View {
                 .padding(14)
                 .background(Color(uiColor: .secondarySystemBackground), in: RoundedRectangle(cornerRadius: 12))
 
+                NavigationLink {
+                    PlayableCityDemoView()
+                } label: {
+                    HStack(spacing: 14) {
+                        Image(systemName: "building.2.crop.circle.fill")
+                            .font(.system(size: 30))
+                            .foregroundStyle(accent)
+                        VStack(alignment: .leading, spacing: 4) {
+                            Text("Play the City Demo")
+                                .font(.headline)
+                            Text("A small 3D free-roam prototype with touch movement and a drivable car.")
+                                .font(.caption)
+                                .foregroundStyle(.secondary)
+                        }
+                        Spacer()
+                        Image(systemName: "arrow.up.right")
+                            .foregroundStyle(.secondary)
+                    }
+                    .padding(16)
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                    .background(Color(uiColor: .secondarySystemBackground), in: RoundedRectangle(cornerRadius: 16))
+                }
+                .buttonStyle(.plain)
+
                 Button {} label: {
-                    Label("Launch unavailable on iPad", systemImage: "play.fill")
+                    Label("Xbox game launch unavailable", systemImage: "play.fill")
                         .font(.headline)
                         .frame(maxWidth: .infinity)
                         .padding(.vertical, 15)
