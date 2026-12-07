@@ -1,29 +1,16 @@
-//! Runs a title's original x86-64 code natively, inside our process.
+//! Loads an Xbox title image. The PE preparation and import-resolution
+//! data structures are portable; mapping and executing the image are currently
+//! Windows-only. Xbox Series X|S title code is x86-64, so an ARM64 host needs
+//! an instruction-translation layer before it can execute any title code.
 //!
-//! Xbox Series X|S executables are x86-64 PE32+ images built for a Zen 2
-//! CPU, so the machine code needs no translation. What differs is the
-//! platform underneath, so the loader's job is to:
-//!
-//! 1. [`prepare()`] a lightly patched copy of the image (pure, portable): mark
-//!    it as a DLL, remove its entry point and import directory, and detach
-//!    its TLS callbacks, so the Windows loader maps it, relocates it,
-//!    allocates its static TLS and registers its unwind tables, but runs
-//!    none of its code and resolves none of its imports;
-//! 2. load that copy as a real module (debuggers, profilers, crash dumps
-//!    and stack walks all see it); this step is Windows-only;
-//! 3. map the DLLs the title ships beside it the same way
-//!    (`load_title_dlls`);
-//! 4. bind every import ourselves through an [`ImportResolver`], our
-//!    runtime (`victory-hle`), the host or the title's DLLs, and route
-//!    anything unresolved to a generated stub that reports exactly what
-//!    was called;
-//! 5. initialise the title's DLLs, then run TLS callbacks and the entry
-//!    point on a thread with the stack size the image asks for; from then
-//!    on, pass every thread start and end on to the attached images.
+//! The portable preparation step patches PE metadata only. It does not make
+//! the resulting image executable on a non-Windows host.
 
 #[cfg(windows)]
 mod stubs;
+#[cfg(windows)]
 mod hooks;
+#[cfg(windows)]
 mod crash;
 pub mod frame_rate;
 pub mod prepare;
