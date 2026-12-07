@@ -170,7 +170,7 @@ mod tests {
         let mut cpu = CpuState::default();
         cpu.step(&[0xEB, 0x02, 0x90, 0x90, 0xC3]).unwrap();
         assert_eq!(cpu.rip, 4);
-        assert_eq!(cpu.step(&[0xEB, 0x02, 0x90, 0x90, 0xC3]), Err(CpuError::InstructionPointerOutOfRange));
+        assert_eq!(cpu.step(&[0xEB, 0x02, 0x90, 0x90, 0xC3]), Ok(StepOutcome::Returned));
     }
 
     #[test]
