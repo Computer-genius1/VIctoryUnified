@@ -5,6 +5,9 @@ on:
     branches: [main]
     paths:
       - "ios/**"
+      - "crates/**"
+      - "Cargo.toml"
+      - "Cargo.lock"
       - ".github/workflows/ios-beta.yml"
   pull_request:
     branches: [main]
