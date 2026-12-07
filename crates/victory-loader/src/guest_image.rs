@@ -35,39 +35,87 @@ pub struct GuestImage {
 pub fn map_image(file: &[u8], base: GuestAddress, resolver: &impl GuestImportResolver) -> Result<GuestImage, GuestImageError> {
     let info = ImageInfo::parse(file)?;
     let size = usize::try_from(info.size_of_image).map_err(|_| GuestImageError::AddressOverflow)?;
+    if size == 0 { return Err(GuestImageError::Malformed("SizeOfImage is zero")); }
+
     let opt = layout::optional_header_offset(file).ok_or(GuestImageError::Malformed("optional header missing"))?;
     let headers_size = layout::read_u32(file, opt + 60).ok_or(GuestImageError::Malformed("SizeOfHeaders missing"))? as usize;
-    if headers_size > size || headers_size > file.len() { return Err(GuestImageError::Malformed("headers exceed image bounds")); }
-    let mut memory = GuestMemory::new();
-    memory.map_zeroed(base, size, MemoryPermissions::READ_WRITE)?;
-    memory.write(base, &file[..headers_size])?;
+    if headers_size == 0 || headers_size > size || headers_size > file.len() {
+        return Err(GuestImageError::Malformed("headers exceed image bounds"));
+    }
 
+    // Validate every section before allocating guest memory. Each PE region is
+    // mapped independently so final guest permissions can match section flags.
     let mut section_ranges = Vec::with_capacity(info.sections.len());
+    let mut raw_ranges = Vec::with_capacity(info.sections.len());
     for section in &info.sections {
-        let virtual_len = section.virtual_size.max(section.file_size);
+        let virtual_len = section.virtual_size.max(section.file_size) as usize;
         let start = section.rva as usize;
-        let end = start.checked_add(virtual_len as usize).ok_or(GuestImageError::AddressOverflow)?;
+        let end = start.checked_add(virtual_len).ok_or(GuestImageError::AddressOverflow)?;
         if end > size { return Err(GuestImageError::Malformed("section exceeds SizeOfImage")); }
         if virtual_len != 0 {
             if start < headers_size { return Err(GuestImageError::Malformed("section overlaps PE headers")); }
             section_ranges.push((start, end));
         }
+
         let raw_start = section.file_offset as usize;
         let raw_end = raw_start.checked_add(section.file_size as usize).ok_or(GuestImageError::AddressOverflow)?;
         if raw_end > file.len() { return Err(GuestImageError::Malformed("section raw data exceeds file")); }
         if section.file_size != 0 {
-            let address = GuestAddress(base.0.checked_add(section.rva as u64).ok_or(GuestImageError::AddressOverflow)?);
-            memory.write(address, &file[raw_start..raw_end])?;
+            if raw_start < headers_size { return Err(GuestImageError::Malformed("section raw data overlaps PE headers")); }
+            raw_ranges.push((raw_start, raw_end));
         }
     }
     section_ranges.sort_unstable_by_key(|range| range.0);
     if section_ranges.windows(2).any(|pair| pair[0].1 > pair[1].0) {
         return Err(GuestImageError::Malformed("virtual sections overlap"));
     }
+    raw_ranges.sort_unstable_by_key(|range| range.0);
+    if raw_ranges.windows(2).any(|pair| pair[0].1 > pair[1].0) {
+        return Err(GuestImageError::Malformed("section raw data overlaps"));
+    }
+    if info.entry_rva != 0 && !info.sections.iter().any(|section| {
+        section.characteristics & 0x2000_0000 != 0
+            && info.entry_rva >= section.rva
+            && info.entry_rva < section.rva.saturating_add(section.virtual_size.max(section.file_size))
+    }) {
+        return Err(GuestImageError::Malformed("entry point is not inside an executable section"));
+    }
 
+    let mut memory = GuestMemory::new();
+    memory.map_zeroed(base, headers_size, MemoryPermissions::READ_WRITE)?;
+    memory.write(base, &file[..headers_size])?;
+
+    for section in &info.sections {
+        let virtual_len = section.virtual_size.max(section.file_size) as usize;
+        if virtual_len == 0 { continue; }
+        let address = GuestAddress(base.0.checked_add(section.rva as u64).ok_or(GuestImageError::AddressOverflow)?);
+        memory.map_zeroed(address, virtual_len, MemoryPermissions::READ_WRITE)?;
+        if section.file_size != 0 {
+            let raw_start = section.file_offset as usize;
+            let raw_end = raw_start + section.file_size as usize;
+            memory.write(address, &file[raw_start..raw_end])?;
+        }
+    }
+
+    // Relocations and import fixups must happen before read-only / RX
+    // protections are applied.
     apply_relocations(file, &info, base, &mut memory)?;
     bind_imports(&info, &info.imports, base, &mut memory, resolver)?;
     bind_imports(&info, &info.delay_imports, base, &mut memory, resolver)?;
+
+    memory.protect(base, MemoryPermissions::READ_ONLY)?;
+    for section in &info.sections {
+        let virtual_len = section.virtual_size.max(section.file_size);
+        if virtual_len == 0 { continue; }
+        let permissions = MemoryPermissions {
+            read: section.characteristics & 0x4000_0000 != 0,
+            write: section.characteristics & 0x8000_0000 != 0,
+            execute: section.characteristics & 0x2000_0000 != 0,
+        };
+        let address = GuestAddress(base.0.checked_add(section.rva as u64).ok_or(GuestImageError::AddressOverflow)?);
+        memory.protect(address, permissions)?;
+    }
+
     let entry_point = if info.entry_rva == 0 { None } else {
         Some(GuestAddress(base.0.checked_add(info.entry_rva as u64).ok_or(GuestImageError::AddressOverflow)?))
     };
