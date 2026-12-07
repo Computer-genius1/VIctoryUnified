@@ -15,6 +15,7 @@ publish = false
 # Internal crates
 victory-core = { path = "crates/victory-core" }
 victory-pe = { path = "crates/victory-pe" }
+victory-memory = { path = "crates/victory-memory" }
 victory-loader = { path = "crates/victory-loader" }
 victory-cpu = { path = "crates/victory-cpu" }
 victory-hle = { path = "crates/victory-hle" }
