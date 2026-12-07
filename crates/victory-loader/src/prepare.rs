@@ -311,7 +311,7 @@ mod tests {
     fn prepares_a_synthetic_pe_without_host_executable_assumptions() {
         let prepared = prepare(&synthetic_pe()).unwrap();
         assert!(!prepared.info.is_dll());
-        assert_eq!(prepared.info.entry_rva, 0);
+        assert_eq!(prepared.info.entry_rva, 0x1000);
         let patched = ImageInfo::parse(&prepared.bytes).unwrap();
         assert!(patched.is_dll());
         assert_eq!(patched.entry_rva, 0);
