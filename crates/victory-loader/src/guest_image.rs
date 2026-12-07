@@ -228,7 +228,7 @@ mod tests {
     #[test]
     fn maps_headers_and_sections_with_final_permissions() {
         let file = synthetic_pe(0x1000, 0x1000, 0x6000_0020, 0x200);
-        let image = map_image(&file, BASE, &NoImports).unwrap();
+        let mut image = map_image(&file, BASE, &NoImports).unwrap();
         assert_eq!(image.entry_point, Some(GuestAddress(BASE.0 + 0x1000)));
 
         let mut code = [0u8; 2];
@@ -247,7 +247,7 @@ mod tests {
     #[test]
     fn zero_fills_virtual_tail_and_keeps_data_writable() {
         let file = synthetic_pe(0x1000, 0, 0xC000_0040, 0x400);
-        let image = map_image(&file, BASE, &NoImports).unwrap();
+        let mut image = map_image(&file, BASE, &NoImports).unwrap();
         let mut tail = [0xFF; 4];
         image.memory.read(GuestAddress(BASE.0 + 0x1200), &mut tail).unwrap();
         assert_eq!(tail, [0; 4]);
