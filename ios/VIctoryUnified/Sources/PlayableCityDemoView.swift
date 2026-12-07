@@ -250,7 +250,7 @@ private final class CityDemoController: ObservableObject {
     }
 
     func reset() {
-        player.position = SCNVector3(0, 0.9, 4)
+        player.position = SCNVector3(0, 0, 4)
         vehicle.position = carPosition
         isInVehicle = false
         isDriving = false
