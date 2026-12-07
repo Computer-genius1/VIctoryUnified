@@ -23,7 +23,7 @@ pub enum Instruction {
     Nop,
     MoveImmediate64 { register: Register, value: u64 },
     AddAccumulatorImmediate { width: OperandWidth, value: u64 },
-    XorEaxEax,
+    XorAccumulator { width: OperandWidth },
     JumpRelative8 { displacement: i8 },
     JumpRelative32 { displacement: i32 },
     JumpIfZeroRelative8 { displacement: i8 },
@@ -113,7 +113,7 @@ impl CpuState {
                 self.parity_flag = (result as u8).count_ones().is_multiple_of(2);
                 self.rip = next;
             }
-            Instruction::XorEaxEax => {
+            Instruction::XorAccumulator { width: _ } => {
                 // A 32-bit GPR write zero-extends into the full 64-bit register.
                 self.set_register(Register::Rax, 0);
                 self.zero_flag = true;
@@ -169,9 +169,9 @@ pub fn decode(bytes: &[u8]) -> Result<(Instruction, usize), CpuError> {
             let displacement = i32::from_le_bytes(raw.try_into().map_err(|_| CpuError::TruncatedInstruction)?);
             Ok((Instruction::JumpRelative32 { displacement }, 5))
         }
-        0x31 if bytes.get(1) == Some(&0xC0) => Ok((Instruction::XorEaxEax, 2)),
+        0x31 if bytes.get(1) == Some(&0xC0) => Ok((Instruction::XorAccumulator { width: OperandWidth::Bits32 }, 2)),
         0x48 if bytes.get(1) == Some(&0x31) && bytes.get(2) == Some(&0xC0) => {
-            Ok((Instruction::XorEaxEax, 3))
+            Ok((Instruction::XorAccumulator { width: OperandWidth::Bits64 }, 3))
         }
         0x05 => {
             let raw = bytes.get(1..5).ok_or(CpuError::TruncatedInstruction)?;
@@ -252,6 +252,9 @@ mod tests {
         assert!(cpu.zero_flag);
         assert!(!cpu.carry_flag);
         assert!(!cpu.overflow_flag);
+        cpu.set_register(Register::Rax, u64::MAX);
+        cpu.step(&[0x48, 0x31, 0xC0]).unwrap();
+        assert_eq!(cpu.register(Register::Rax), 0);
     }
 
     #[test]
