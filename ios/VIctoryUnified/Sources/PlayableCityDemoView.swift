@@ -153,7 +153,7 @@ private struct CitySceneView: UIViewRepresentable {
 
 @MainActor
 private final class CityDemoController: ObservableObject {
-    enum ChapterStep: Equatable {
+    enum ChapterStep: String, Equatable {
         case meetMechanic
         case getCar
         case reachSafehouse
@@ -184,6 +184,7 @@ private final class CityDemoController: ObservableObject {
 
     init() {
         buildWorld()
+        restoreProgress()
         updateCamera()
     }
 
@@ -221,6 +222,7 @@ private final class CityDemoController: ObservableObject {
         }
         isDriving = isInVehicle
         updateCamera()
+        persistProgress()
     }
 
     func interact() {
@@ -247,6 +249,7 @@ private final class CityDemoController: ObservableObject {
         case .complete:
             dialogue = "MAYA: One night at a time. Tomorrow, we find out who set us up."
         }
+        persistProgress()
     }
 
     func reset() {
@@ -262,6 +265,53 @@ private final class CityDemoController: ObservableObject {
         mechanic.isHidden = false
         showChapterComplete = false
         updateCamera()
+        persistProgress()
+    }
+
+    private func restoreProgress() {
+        let defaults = UserDefaults.standard
+        guard let rawStep = defaults.string(forKey: "victory.city.chapter") else { return }
+        chapterStep = ChapterStep(rawValue: rawStep) ?? .meetMechanic
+        player.position = SCNVector3(
+            defaults.double(forKey: "victory.city.player.x"),
+            0,
+            defaults.double(forKey: "victory.city.player.z")
+        )
+        vehicle.position = SCNVector3(
+            defaults.double(forKey: "victory.city.car.x"),
+            0.55,
+            defaults.double(forKey: "victory.city.car.z")
+        )
+        isInVehicle = defaults.bool(forKey: "victory.city.inVehicle")
+        isDriving = isInVehicle
+        switch chapterStep {
+        case .meetMechanic:
+            objective = "Find Nico by the marina. He said he has a way out."
+            missionProgress = "01 / 03"
+            dialogue = "MAYA: Six months away and this city still hasn't learned to slow down."
+        case .getCar:
+            objective = "Nico left a car near the boulevard. Get in."
+            missionProgress = "02 / 03"
+            dialogue = "NICO: Take the red car. I'll explain when you're safe."
+        case .reachSafehouse:
+            objective = "Drive Nico's car to the safehouse in the old quarter."
+            missionProgress = "03 / 03"
+            dialogue = "NICO: Don't take the highway. Everybody knows everybody on that road."
+        case .complete:
+            objective = "Safehouse reached. The first night is behind you."
+            missionProgress = "COMPLETE"
+            dialogue = "NICO: Lay low tonight. Tomorrow, we figure out who put your name on that list."
+        }
+    }
+
+    private func persistProgress() {
+        let defaults = UserDefaults.standard
+        defaults.set(chapterStep.rawValue, forKey: "victory.city.chapter")
+        defaults.set(Double(player.position.x), forKey: "victory.city.player.x")
+        defaults.set(Double(player.position.z), forKey: "victory.city.player.z")
+        defaults.set(Double(vehicle.position.x), forKey: "victory.city.car.x")
+        defaults.set(Double(vehicle.position.z), forKey: "victory.city.car.z")
+        defaults.set(isInVehicle, forKey: "victory.city.inVehicle")
     }
 
     private func updateObjectiveFromPosition() {
@@ -274,6 +324,7 @@ private final class CityDemoController: ObservableObject {
             missionProgress = "COMPLETE"
             dialogue = "NICO: Lay low tonight. Tomorrow, we figure out who put your name on that list."
             showChapterComplete = true
+            persistProgress()
         }
     }
 
