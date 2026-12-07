@@ -202,7 +202,7 @@ private final class CityDemoController: ObservableObject {
 
     func toggleVehicle() {
         if isInVehicle {
-            player.position = SCNVector3(vehicle.position.x + 1.8, 0.9, vehicle.position.z)
+            player.position = SCNVector3(vehicle.position.x + 1.8, 0, vehicle.position.z)
             isInVehicle = false
         } else {
             let dx = player.position.x - vehicle.position.x
@@ -389,14 +389,20 @@ private final class CityDemoController: ObservableObject {
         addParkedCar(at: SCNVector3(-18, 0.48, -17), color: UIColor.darkGray)
         addParkedCar(at: SCNVector3(24, 0.48, 18), color: UIColor(red: 0.12, green: 0.36, blue: 0.56, alpha: 1))
         addParkedCar(at: SCNVector3(-42, 0.48, 42), color: UIColor(red: 0.74, green: 0.68, blue: 0.46, alpha: 1))
+        addTrafficCar(at: SCNVector3(-55, 0.48, -30), color: UIColor(red: 0.78, green: 0.75, blue: 0.67, alpha: 1), travel: 110, duration: 42)
+        addTrafficCar(at: SCNVector3(55, 0.48, 30), color: UIColor(red: 0.12, green: 0.34, blue: 0.48, alpha: 1), travel: -110, duration: 48)
 
-        player.geometry = SCNCapsule(capRadius: 0.38, height: 1.8)
-        player.geometry?.firstMaterial?.diffuse.contents = UIColor(red: 0.13, green: 0.23, blue: 0.35, alpha: 1)
-        player.position = SCNVector3(0, 0.9, 4)
+        player.addChildNode(makeCharacter(
+            shirt: UIColor(red: 0.13, green: 0.23, blue: 0.35, alpha: 1),
+            pants: UIColor(red: 0.10, green: 0.12, blue: 0.16, alpha: 1)
+        ))
+        player.position = SCNVector3(0, 0, 4)
         scene.rootNode.addChildNode(player)
 
-        mechanic.geometry = SCNCapsule(capRadius: 0.38, height: 1.75)
-        mechanic.geometry?.firstMaterial?.diffuse.contents = UIColor(red: 0.82, green: 0.64, blue: 0.34, alpha: 1)
+        mechanic.addChildNode(makeCharacter(
+            shirt: UIColor(red: 0.82, green: 0.64, blue: 0.34, alpha: 1),
+            pants: UIColor(red: 0.22, green: 0.20, blue: 0.17, alpha: 1)
+        ))
         mechanic.position = mechanicPosition
         scene.rootNode.addChildNode(mechanic)
 
@@ -475,6 +481,56 @@ private final class CityDemoController: ObservableObject {
         roof.position.y = 0.65
         car.addChildNode(roof)
         scene.rootNode.addChildNode(car)
+    }
+
+    private func addTrafficCar(at position: SCNVector3, color: UIColor, travel: Float, duration: TimeInterval) {
+        let traffic = SCNNode()
+        let body = SCNNode(geometry: SCNBox(width: 1.75, height: 0.72, length: 3.1, chamferRadius: 0.18))
+        body.geometry?.firstMaterial?.diffuse.contents = color
+        traffic.addChildNode(body)
+        let cabin = SCNNode(geometry: SCNBox(width: 1.42, height: 0.58, length: 1.48, chamferRadius: 0.12))
+        cabin.geometry?.firstMaterial?.diffuse.contents = UIColor(red: 0.10, green: 0.16, blue: 0.19, alpha: 1)
+        cabin.position.y = 0.62
+        traffic.addChildNode(cabin)
+        traffic.position = position
+        let forward = SCNAction.moveBy(x: CGFloat(travel), y: 0, z: 0, duration: duration)
+        let reverse = SCNAction.moveBy(x: CGFloat(-travel), y: 0, z: 0, duration: duration)
+        traffic.runAction(.repeatForever(.sequence([forward, reverse])))
+        scene.rootNode.addChildNode(traffic)
+    }
+
+    private func makeCharacter(shirt: UIColor, pants: UIColor) -> SCNNode {
+        let character = SCNNode()
+
+        let torso = SCNNode(geometry: SCNCapsule(capRadius: 0.27, height: 0.86))
+        torso.geometry?.firstMaterial?.diffuse.contents = shirt
+        torso.position.y = 1.18
+        character.addChildNode(torso)
+
+        let head = SCNNode(geometry: SCNSphere(radius: 0.23))
+        head.geometry?.firstMaterial?.diffuse.contents = UIColor(red: 0.72, green: 0.52, blue: 0.39, alpha: 1)
+        head.position.y = 1.88
+        character.addChildNode(head)
+
+        for side: Float in [-1, 1] {
+            let leg = SCNNode(geometry: SCNCylinder(radius: 0.12, height: 0.72))
+            leg.geometry?.firstMaterial?.diffuse.contents = pants
+            leg.position = SCNVector3(side * 0.16, 0.40, 0)
+            character.addChildNode(leg)
+
+            let arm = SCNNode(geometry: SCNCapsule(capRadius: 0.10, height: 0.62))
+            arm.geometry?.firstMaterial?.diffuse.contents = shirt
+            arm.position = SCNVector3(side * 0.36, 1.20, 0)
+            arm.eulerAngles.z = side * 0.12
+            character.addChildNode(arm)
+        }
+
+        let idle = SCNAction.sequence([
+            .moveBy(x: 0, y: 0.035, z: 0, duration: 1.1),
+            .moveBy(x: 0, y: -0.035, z: 0, duration: 1.1)
+        ])
+        torso.runAction(.repeatForever(idle))
+        return character
     }
 
     private func addMarina() {
