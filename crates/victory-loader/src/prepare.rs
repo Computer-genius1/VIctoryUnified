@@ -177,6 +177,7 @@ fn write(bytes: &mut [u8], at: usize, v: &[u8]) -> Result<(), PrepareError> {
 mod tests {
     use super::*;
 
+    #[cfg(windows)]
     #[test]
     fn patches_own_test_binary() {
         let original = std::fs::read(std::env::current_exe().unwrap()).unwrap();
@@ -204,6 +205,7 @@ mod tests {
         assert_eq!(prepared.bytes.len(), original.len());
     }
 
+    #[cfg(windows)]
     #[test]
     fn keeps_iat_slots_when_import_size_excludes_the_terminator() {
         let mut original = std::fs::read(std::env::current_exe().unwrap()).unwrap();
@@ -273,9 +275,53 @@ mod tests {
         );
     }
 
+    fn synthetic_pe() -> Vec<u8> {
+        let mut data = vec![0u8; 0x400];
+        data[0..2].copy_from_slice(b"MZ");
+        data[0x3C..0x40].copy_from_slice(&0x40u32.to_le_bytes());
+        data[0x40..0x44].copy_from_slice(b"PE\0\0");
+        data[0x44..0x46].copy_from_slice(&0x8664u16.to_le_bytes());
+        data[0x46..0x48].copy_from_slice(&1u16.to_le_bytes());
+        data[0x54..0x56].copy_from_slice(&240u16.to_le_bytes());
+        data[0x56..0x58].copy_from_slice(&0x0022u16.to_le_bytes());
+
+        let optional = 0x58;
+        data[optional..optional + 2].copy_from_slice(&0x20Bu16.to_le_bytes());
+        data[optional + 16..optional + 20].copy_from_slice(&0x1000u32.to_le_bytes());
+        data[optional + 24..optional + 32].copy_from_slice(&0x1_8000_0000u64.to_le_bytes());
+        data[optional + 32..optional + 36].copy_from_slice(&0x1000u32.to_le_bytes());
+        data[optional + 36..optional + 40].copy_from_slice(&0x200u32.to_le_bytes());
+        data[optional + 56..optional + 60].copy_from_slice(&0x2000u32.to_le_bytes());
+        data[optional + 60..optional + 64].copy_from_slice(&0x200u32.to_le_bytes());
+        data[optional + 108..optional + 112].copy_from_slice(&16u32.to_le_bytes());
+
+        let section = optional + 240;
+        data[section..section + 5].copy_from_slice(b".text");
+        data[section + 8..section + 12].copy_from_slice(&0x200u32.to_le_bytes());
+        data[section + 12..section + 16].copy_from_slice(&0x1000u32.to_le_bytes());
+        data[section + 16..section + 20].copy_from_slice(&0x200u32.to_le_bytes());
+        data[section + 20..section + 24].copy_from_slice(&0x200u32.to_le_bytes());
+        data[section + 36..section + 40].copy_from_slice(&0x6000_0020u32.to_le_bytes());
+        data[0x200] = 0x90;
+        data[0x201] = 0xC3;
+        data
+    }
+
+    #[test]
+    fn prepares_a_synthetic_pe_without_host_executable_assumptions() {
+        let prepared = prepare(&synthetic_pe()).unwrap();
+        assert!(!prepared.info.is_dll());
+        assert_eq!(prepared.info.entry_rva, 0x1000);
+        let patched = ImageInfo::parse(&prepared.bytes).unwrap();
+        assert!(patched.is_dll());
+        assert_eq!(patched.entry_rva, 0);
+        let checksum_offset = layout::optional_header_offset(&prepared.bytes).unwrap() + layout::OPT_CHECKSUM;
+        assert_eq!(layout::read_u32(&prepared.bytes, checksum_offset), Some(0));
+    }
+
     #[test]
     fn file_name_is_stable_per_build() {
-        let original = std::fs::read(std::env::current_exe().unwrap()).unwrap();
+        let original = synthetic_pe();
         let a = prepare(&original).unwrap();
         let b = prepare(&original).unwrap();
         assert_eq!(a.file_name(), b.file_name());

@@ -1,0 +1,45 @@
+name: iPadOS portable Rust checks
+
+on:
+  pull_request:
+    paths:
+      - "Cargo.toml"
+      - "Cargo.lock"
+      - "crates/**"
+      - ".github/workflows/ios-portability.yml"
+  push:
+    branches: [main]
+    paths:
+      - "Cargo.toml"
+      - "Cargo.lock"
+      - "crates/**"
+      - ".github/workflows/ios-portability.yml"
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ios-portability-${{ github.ref }}
+  cancel-in-progress: true
+
+env:
+  CARGO_TERM_COLOR: always
+
+jobs:
+  portable-loader:
+    name: Check portable loader on iOS Simulator ARM64
+    runs-on: macos-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v5
+      - name: Install pinned Rust toolchain
+        run: rustup toolchain install
+      - name: Add iOS Simulator target
+        run: rustup target add aarch64-apple-ios-sim
+      - uses: Swatinem/rust-cache@v2
+      - name: Check portable PE, loader, CPU, and guest-memory crates
+        run: cargo check --locked --target aarch64-apple-ios-sim -p victory-pe -p victory-loader -p victory-cpu -p victory-memory
+      - name: Compile CPU and guest-memory tests for iOS Simulator ARM64
+        run: cargo check --locked --tests --target aarch64-apple-ios-sim -p victory-loader -p victory-cpu -p victory-memory
+      - name: Run portable CPU and guest-memory unit tests on the macOS host
+        run: cargo test --locked -p victory-loader -p victory-cpu -p victory-memory
