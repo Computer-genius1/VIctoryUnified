@@ -13,7 +13,13 @@ yet an Xbox emulator and does not execute Xbox games.
 
 - `victory-pe` parses PE32+ metadata and COFF import libraries.
 - `victory-loader::prepare` parses and patches PE image metadata using
-  ordinary byte operations. It does **not** map or execute the image.
+  ordinary byte operations.
+- `victory-loader::guest_image` now maps PE headers and sections into the
+  bounded guest-memory model, applies DIR64 base relocations, binds normal and
+  delay imports through an explicit guest-address resolver, and exposes entry
+  point/export/TLS-callback metadata. It does **not** execute guest code or
+  invoke TLS callbacks. The current mapping uses a single read/write guest
+  region; per-section protection and loader-conformance tests remain open.
 - `victory-loader::resolve` provides portable import-resolution data types.
 - `victory-cpu` contains a bounded, platform-independent x86-64 interpreter
   prototype for a small subset: NOP, MOV r64/immediate, ADD EAX/RAX immediate,
@@ -33,8 +39,10 @@ yet an Xbox emulator and does not execute Xbox games.
 2. **iPadOS executable-memory policy:** runtime-generated code and JIT
    feasibility must be validated against Apple's platform rules and the
    intended distribution method before choosing a translation strategy.
-3. **Native image loading:** PE sections, relocations, imports, TLS, unwind
-   metadata, and thread startup still need a native guest-image mapping path.
+3. **Native image loading:** initial section mapping, DIR64 relocations, and
+   resolver-driven import binding exist. Per-section permissions, forwarded
+   exports, full TLS allocation/callback semantics, unwind registration,
+   malformed-image fuzzing, and a purpose-built PE conformance fixture remain.
 4. **Xbox ABI and system services:** Xbox imports need explicit iPad-native
    HLE implementations; Windows DLL forwarding cannot be used.
 5. **Graphics:** the runtime needs a Metal backend and validation of Xbox GPU
@@ -49,16 +57,17 @@ yet an Xbox emulator and does not execute Xbox games.
 | A. Portable foundation | Platform-independent PE parsing/preparation | iOS Simulator ARM64 target compiles portable crates |
 | B. CPU research/prototype | Documented execution strategy and bounded interpreter slice | Host unit tests and iOS Simulator ARM64 compilation pass |
 | C. Guest memory | Safe sparse guest address space with region permissions | Bounds, overlap, permissions, mapping, and endian tests pass on host and iOS Simulator ARM64 |
-| D. Native image loader | Map PE sections and apply relocations/imports/TLS | Purpose-built test PE maps and calls a test export |
+| D. Native image loader (partial) | Map PE sections, apply DIR64 relocations, bind imports, expose metadata | ARM64 compile plus purpose-built mapping/relocation/import tests (not yet complete) |
 | E. iPad system layer | Xbox ABI/HLE services implemented without Windows imports | HLE service tests pass on iPadOS target |
 | F. Metal and device I/O | Metal rendering, audio, input, storage, lifecycle | Conformance tests pass on physical Apple silicon |
 | G. First title boot | Integrated loader, CPU, HLE, GPU, audio, and input | A legally obtained compatible title reaches interactive gameplay on iPad |
 
 ## Honest status
 
-The portable loader checks and the current iPadOS ARM64 CPU portability
-workflow have passed. The guest-memory implementation has been added and is
-being validated by CI. This does not establish a complete CPU, Xbox system
+The earlier portable loader and CPU portability checks passed. Step Five adds
+an initial portable PE image mapper; its current iPadOS ARM64 CI run is still
+being validated. The mapper is not yet accepted as complete until tests cover
+relocations, import binding, section bounds, and malformed inputs. This does not establish a complete CPU, Xbox system
 compatibility, graphics compatibility, or playable game support. Do not claim
 a game boots until milestone G's acceptance test passes.
 
