@@ -1,6 +1,24 @@
 # iPadOS / ARM64 port: engineering status
 
-## Current focus: guest memory and ARM64 execution foundations
+## Current focus: playable iPad slice and ARM64 execution foundations
+
+### iPad game prototype (separate from Xbox compatibility)
+
+The iPad app now contains an original SceneKit-based free-roam prototype in
+`ios/VIctoryUnified/Sources/PlayableCityDemoView.swift`. The current story
+chapter, **First Light**, introduces Maya and Nico in the fictional coastal
+city of Port Aurora. Its playable objectives are to meet Nico at the marina,
+reach a parked car, and drive to a safehouse. The scene includes a small
+coastal street grid, buildings, storefront windows, palms, street furniture,
+parked vehicles, touch movement, a third-person follow camera, and a simple
+vehicle interaction.
+
+This is a native iPad game slice used to develop and validate the app's
+rendering/input/story flow. It does not execute an Xbox executable, does not
+use Xbox game assets, and does not establish commercial Xbox game compatibility.
+It is an original project, not a recreation of another game's characters,
+map, missions, or dialogue.
+
 
 This document tracks the iPad-only compatibility runtime. The supported host
 target is iPadOS 18.0+ on Apple silicon (initial development target: M4 iPad
@@ -49,6 +67,26 @@ yet an Xbox emulator and does not execute Xbox games.
    command, descriptor, resource, synchronization, and shader semantics.
 6. **Audio, input, storage, and lifecycle:** these need iPad-native service
    implementations and physical-device testing.
+
+### iPad port work still required
+
+The repository already contains substantial Windows-side Xbox HLE and D3D12.X
+code. That is useful source material, but it is not an iPad backend: the GPU
+crate's active Direct3D 12 host implementation and much of the host API
+pass-through are Windows-gated. The iPad app currently does not link the Rust
+runtime. A complete iPad port therefore still needs, at minimum:
+
+- A stable Swift/Rust C ABI and an app-owned runtime lifecycle.
+- A complete x86-64 execution strategy suitable for iPadOS distribution,
+  including guest thread, exception, and synchronization semantics.
+- An iPad-native implementation of required Xbox system APIs; Windows host
+  pass-through cannot be used on iPadOS.
+- A Metal backend for the Xbox graphics command/resource/shader model, not
+  merely rendering the native prototype scene.
+- Audio, storage, input/controller, networking policy, save data, and title
+  lifecycle integration.
+- A compatibility test matrix and bring-up on real iPad hardware with
+  legally obtained test software.
 
 ## Milestones and acceptance criteria
 
