@@ -94,11 +94,10 @@ impl GuestMemory {
         let size_u64 = u64::try_from(size).map_err(|_| MemoryError::HostSizeOverflow)?;
         let end = base.0.checked_add(size_u64).ok_or(MemoryError::AddressOverflow)?;
 
-        if let Some((&previous_base, previous)) = self.regions.range(..=base.0).next_back() {
-            let _ = previous_base;
-            if previous.end > base.0 {
-                return Err(MemoryError::RegionOverlap);
-            }
+        if let Some((_, previous)) = self.regions.range(..=base.0).next_back()
+            && previous.end > base.0
+        {
+            return Err(MemoryError::RegionOverlap);
         }
         if let Some((&next_base, _)) = self.regions.range(base.0..).next()
             && next_base < end
@@ -130,10 +129,10 @@ impl GuestMemory {
         {
             return Err(MemoryError::RegionOverlap);
         }
-        if let Some((&next_base, _)) = self.regions.range(base.0..).next() {
-            if next_base < end {
-                return Err(MemoryError::RegionOverlap);
-            }
+        if let Some((&next_base, _)) = self.regions.range(base.0..).next()
+            && next_base < end
+        {
+            return Err(MemoryError::RegionOverlap);
         }
         self.regions.insert(base.0, MemoryRegion { bytes, permissions, end });
         Ok(())
