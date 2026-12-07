@@ -179,3 +179,96 @@ fn apply_relocations(file: &[u8], info: &ImageInfo, base: GuestAddress, memory: 
     }
     Ok(())
 }
+
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use victory_memory::{MemoryAccess, MemoryError};
+
+    struct NoImports;
+    impl GuestImportResolver for NoImports {
+        fn resolve(&self, _module: &str, _symbol: &ImportSymbol) -> Option<u64> { None }
+    }
+
+    fn synthetic_pe(section_rva: u32, entry_rva: u32, characteristics: u32, virtual_size: u32) -> Vec<u8> {
+        let mut data = vec![0u8; 0x400];
+        data[0..2].copy_from_slice(b"MZ");
+        data[0x3C..0x40].copy_from_slice(&0x40u32.to_le_bytes());
+        data[0x40..0x44].copy_from_slice(b"PE\0\0");
+        data[0x44..0x46].copy_from_slice(&0x8664u16.to_le_bytes());
+        data[0x46..0x48].copy_from_slice(&1u16.to_le_bytes());
+        data[0x54..0x56].copy_from_slice(&240u16.to_le_bytes());
+        data[0x56..0x58].copy_from_slice(&0x2022u16.to_le_bytes());
+
+        let optional = 0x58;
+        data[optional..optional + 2].copy_from_slice(&0x20Bu16.to_le_bytes());
+        data[optional + 16..optional + 20].copy_from_slice(&entry_rva.to_le_bytes());
+        data[optional + 24..optional + 32].copy_from_slice(&0x1_8000_0000u64.to_le_bytes());
+        data[optional + 32..optional + 36].copy_from_slice(&0x1000u32.to_le_bytes());
+        data[optional + 36..optional + 40].copy_from_slice(&0x200u32.to_le_bytes());
+        data[optional + 56..optional + 60].copy_from_slice(&0x2000u32.to_le_bytes());
+        data[optional + 60..optional + 64].copy_from_slice(&0x200u32.to_le_bytes());
+        data[optional + 108..optional + 112].copy_from_slice(&16u32.to_le_bytes());
+
+        let section = optional + 240;
+        data[section..section + 5].copy_from_slice(b".text");
+        data[section + 8..section + 12].copy_from_slice(&virtual_size.to_le_bytes());
+        data[section + 12..section + 16].copy_from_slice(&section_rva.to_le_bytes());
+        data[section + 16..section + 20].copy_from_slice(&0x200u32.to_le_bytes());
+        data[section + 20..section + 24].copy_from_slice(&0x200u32.to_le_bytes());
+        data[section + 36..section + 40].copy_from_slice(&characteristics.to_le_bytes());
+        data[0x200] = 0x90;
+        data[0x201] = 0xC3;
+        data
+    }
+
+    const BASE: GuestAddress = GuestAddress(0x1_8000_0000);
+
+    #[test]
+    fn maps_headers_and_sections_with_final_permissions() {
+        let file = synthetic_pe(0x1000, 0x1000, 0x6000_0020, 0x200);
+        let image = map_image(&file, BASE, &NoImports).unwrap();
+        assert_eq!(image.entry_point, Some(GuestAddress(BASE.0 + 0x1000)));
+
+        let mut code = [0u8; 2];
+        image.memory.fetch(GuestAddress(BASE.0 + 0x1000), &mut code).unwrap();
+        assert_eq!(code, [0x90, 0xC3]);
+        assert_eq!(
+            image.memory.write(GuestAddress(BASE.0 + 0x1000), &[0xCC]),
+            Err(MemoryError::AccessDenied(MemoryAccess::Write))
+        );
+        assert_eq!(
+            image.memory.write(BASE, &[0]),
+            Err(MemoryError::AccessDenied(MemoryAccess::Write))
+        );
+    }
+
+    #[test]
+    fn zero_fills_virtual_tail_and_keeps_data_writable() {
+        let file = synthetic_pe(0x1000, 0, 0xC000_0040, 0x400);
+        let image = map_image(&file, BASE, &NoImports).unwrap();
+        let mut tail = [0xFF; 4];
+        image.memory.read(GuestAddress(BASE.0 + 0x1200), &mut tail).unwrap();
+        assert_eq!(tail, [0; 4]);
+        image.memory.write(GuestAddress(BASE.0 + 0x1200), &[1, 2, 3, 4]).unwrap();
+    }
+
+    #[test]
+    fn rejects_sections_overlapping_headers() {
+        let file = synthetic_pe(0x100, 0, 0x6000_0020, 0x200);
+        assert!(matches!(
+            map_image(&file, BASE, &NoImports),
+            Err(GuestImageError::Malformed("section overlaps PE headers"))
+        ));
+    }
+
+    #[test]
+    fn rejects_entry_point_in_non_executable_section() {
+        let file = synthetic_pe(0x1000, 0x1000, 0x4000_0040, 0x200);
+        assert!(matches!(
+            map_image(&file, BASE, &NoImports),
+            Err(GuestImageError::Malformed("entry point is not inside an executable section"))
+        ));
+    }
+}
